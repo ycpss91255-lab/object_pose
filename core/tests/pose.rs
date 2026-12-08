@@ -1,4 +1,4 @@
-//! Integration tests for `object_pose_core::compute_pose` (issue #1, RED).
+//! Integration tests for `object_pose_core::compute_pose` (issue #1).
 //!
 //! Conventions used throughout:
 //! - Camera frame, camera at the origin, camera optical axis = +Z.
@@ -130,7 +130,10 @@ fn facing_plane() -> Geometry {
 // shortest_arc, n = -Z: spec special case -> 180° about +X = (1,0,0,0).
 #[test]
 fn shortest_arc_facing_plane_toward_camera() {
-    let p = pose_of(&facing_plane(), &cfg(OrientationMethod::ShortestArc, NormalFacing::TowardCamera));
+    let p = pose_of(
+        &facing_plane(),
+        &cfg(OrientationMethod::ShortestArc, NormalFacing::TowardCamera),
+    );
     assert_quat(&p.orientation, ROT_X_180);
     assert_vec(rotate(&p.orientation, Z), (0.0, 0.0, -1.0));
 }
@@ -138,7 +141,10 @@ fn shortest_arc_facing_plane_toward_camera() {
 // shortest_arc, flipped n = +Z: no rotation -> identity.
 #[test]
 fn shortest_arc_facing_plane_away_from_camera() {
-    let p = pose_of(&facing_plane(), &cfg(OrientationMethod::ShortestArc, NormalFacing::AwayFromCamera));
+    let p = pose_of(
+        &facing_plane(),
+        &cfg(OrientationMethod::ShortestArc, NormalFacing::AwayFromCamera),
+    );
     assert_quat(&p.orientation, IDENTITY);
     assert_vec(rotate(&p.orientation, Z), (0.0, 0.0, 1.0));
 }
@@ -153,7 +159,10 @@ fn shortest_arc_facing_plane_as_given() {
 // R = diag(1,-1,-1) = 180° about +X -> (1,0,0,0) (w = 0: sign of xyz is not fixed by w>=0).
 #[test]
 fn normal_reference_x_facing_plane_toward_camera() {
-    let p = pose_of(&facing_plane(), &cfg(OrientationMethod::NormalReferenceX, NormalFacing::TowardCamera));
+    let p = pose_of(
+        &facing_plane(),
+        &cfg(OrientationMethod::NormalReferenceX, NormalFacing::TowardCamera),
+    );
     assert_quat(&p.orientation, ROT_X_180);
     assert_vec(rotate(&p.orientation, Z), (0.0, 0.0, -1.0));
     assert_vec(rotate(&p.orientation, X), (1.0, 0.0, 0.0));
@@ -162,19 +171,26 @@ fn normal_reference_x_facing_plane_toward_camera() {
 // normal_reference_x, flipped n = +Z: x = +X, y = Z × X = +Y -> R = I -> identity.
 #[test]
 fn normal_reference_x_facing_plane_away_from_camera() {
-    let p = pose_of(&facing_plane(), &cfg(OrientationMethod::NormalReferenceX, NormalFacing::AwayFromCamera));
+    let p = pose_of(
+        &facing_plane(),
+        &cfg(OrientationMethod::NormalReferenceX, NormalFacing::AwayFromCamera),
+    );
     assert_quat(&p.orientation, IDENTITY);
 }
 
 #[test]
 fn normal_reference_x_facing_plane_as_given() {
-    let p = pose_of(&facing_plane(), &cfg(OrientationMethod::NormalReferenceX, NormalFacing::AsGiven));
+    let p = pose_of(
+        &facing_plane(),
+        &cfg(OrientationMethod::NormalReferenceX, NormalFacing::AsGiven),
+    );
     assert_quat(&p.orientation, ROT_X_180);
 }
 
 // ---------------------------------------------------------------- facing rules
 
-// n = (0,0,1), c = (0,0,1): n·c = 1 > 0 -> toward_camera flips to (0,0,-1) -> shortest_arc (1,0,0,0).
+// n = (0,0,1), c = (0,0,1): n·c = 1 > 0 -> toward_camera flips to (0,0,-1)
+//   -> shortest_arc (1,0,0,0).
 #[test]
 fn toward_camera_flips_normal_pointing_away() {
     let g = geom(v(0.0, 0.0, 1.0), v(0.0, 0.0, 1.0), 100);
@@ -272,7 +288,10 @@ fn shortest_arc_oblique_away_from_camera() {
 //   z = (R10-R01)/4w = (-1/√6-0   )/4w ≈ -0.27984814
 #[test]
 fn normal_reference_x_oblique_toward_camera() {
-    let p = pose_of(&oblique(), &cfg(OrientationMethod::NormalReferenceX, NormalFacing::TowardCamera));
+    let p = pose_of(
+        &oblique(),
+        &cfg(OrientationMethod::NormalReferenceX, NormalFacing::TowardCamera),
+    );
     assert_quat(
         &p.orientation,
         (
@@ -299,7 +318,10 @@ fn normal_reference_x_oblique_toward_camera() {
 //   z = (R10-R01)/4w = (-1/√6-0   )/4w ≈ -0.11591690
 #[test]
 fn normal_reference_x_oblique_away_from_camera() {
-    let p = pose_of(&oblique(), &cfg(OrientationMethod::NormalReferenceX, NormalFacing::AwayFromCamera));
+    let p = pose_of(
+        &oblique(),
+        &cfg(OrientationMethod::NormalReferenceX, NormalFacing::AwayFromCamera),
+    );
     assert_quat(
         &p.orientation,
         (
@@ -316,7 +338,8 @@ fn normal_reference_x_oblique_away_from_camera() {
 
 // ---------------------------------------------------------------- shortest_arc 90°
 
-// n = +X (c on +Z so n·c = 0, no flip): Z×X = (0,1,0), 1+Z·X = 1 -> q = (0,1,0,1)/√2 (90° about +Y).
+// n = +X (c on +Z so n·c = 0, no flip): Z×X = (0,1,0), 1+Z·X = 1
+//   -> q = (0,1,0,1)/√2 (90° about +Y).
 #[test]
 fn shortest_arc_normal_along_x() {
     let g = geom(v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0), 100);

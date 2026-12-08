@@ -12,6 +12,7 @@ pub const MIN_NORMAL_LENGTH: f64 = 1e-9;
 /// than this, camera +Y is used as the reference axis instead.
 pub const REFERENCE_FALLBACK_LENGTH: f64 = 1e-6;
 
+/// 3D vector in the camera frame (metres for points, unitless for directions).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Vec3 {
     pub x: f64,
@@ -19,6 +20,7 @@ pub struct Vec3 {
     pub z: f64,
 }
 
+/// Rotation as a unit quaternion (x, y, z, w); outputs are normalised to `w >= 0`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Quaternion {
     pub x: f64,
@@ -27,8 +29,10 @@ pub struct Quaternion {
     pub w: f64,
 }
 
+/// Fitted plane in the camera frame.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Plane {
+    /// Plane normal; need not be unit length (it is normalised before use).
     pub normal: Vec3,
     /// Not used in v1.
     pub distance: f64,
@@ -39,11 +43,17 @@ pub struct Plane {
 pub struct Geometry {
     pub centroid: Vec3,
     pub plane: Plane,
+    /// Number of points the plane was fitted from.
     pub point_count: usize,
 }
 
+/// Object pose in the camera frame (no robot-frame transform, D28).
+///
+/// Only the normal direction (2 DOF) of `orientation` is physical; the rotation
+/// about the normal is a convention of the chosen [`OrientationMethod`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Pose {
+    /// Equal to the input centroid.
     pub position: Vec3,
     pub orientation: Quaternion,
 }
@@ -60,25 +70,51 @@ pub enum OrientationMethod {
 /// Which way the normal is made to point before computing the orientation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NormalFacing {
+    /// Flip n if `n · centroid > 0`, so it points toward the camera (origin).
     TowardCamera,
+    /// Flip n if `n · centroid < 0`.
     AwayFromCamera,
+    /// Use n as given.
     AsGiven,
 }
 
-/// No `Default`: defaults live only in the parameter file (D50).
+/// Pose parameters. No `Default`: defaults live only in the parameter file (D50).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PoseConfig {
     pub method: OrientationMethod,
     pub normal_facing: NormalFacing,
+    /// Minimum `point_count` accepted (inclusive).
     pub min_points: usize,
 }
 
+/// Why no pose could be computed (reported as FAILED by the outer layer).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PoseError {
+    /// `point_count < min_points`.
     TooFewPoints { count: usize, min: usize },
+    /// Normal has a non-finite component or length < [`MIN_NORMAL_LENGTH`].
     DegenerateNormal,
+    /// Centroid has a non-finite component.
     NonFiniteCentroid,
 }
+
+const UNIT_X: Vec3 = Vec3 {
+    x: 1.0,
+    y: 0.0,
+    z: 0.0,
+};
+const UNIT_Y: Vec3 = Vec3 {
+    x: 0.0,
+    y: 1.0,
+    z: 0.0,
+};
+/// 180° about +X.
+const ROT_X_180: Quaternion = Quaternion {
+    x: 1.0,
+    y: 0.0,
+    z: 0.0,
+    w: 0.0,
+};
 
 impl FromStr for OrientationMethod {
     type Err = String;
@@ -106,6 +142,10 @@ impl FromStr for NormalFacing {
 }
 
 /// Computes the object pose: position = centroid, orientation from the plane normal.
+///
+/// Checks, in order: point count, normal, centroid. Then the normal is
+/// normalised, oriented per [`NormalFacing`], and turned into a quaternion per
+/// [`OrientationMethod`].
 pub fn compute_pose(g: &Geometry, cfg: &PoseConfig) -> Result<Pose, PoseError> {
     if g.point_count < cfg.min_points {
         return Err(PoseError::TooFewPoints {
@@ -114,11 +154,7 @@ pub fn compute_pose(g: &Geometry, cfg: &PoseConfig) -> Result<Pose, PoseError> {
         });
     }
     let n = g.plane.normal;
-    if !is_finite(n) {
-        return Err(PoseError::DegenerateNormal);
-    }
-    let len = norm(n);
-    if len < MIN_NORMAL_LENGTH {
+    if !is_finite(n) || norm(n) < MIN_NORMAL_LENGTH {
         return Err(PoseError::DegenerateNormal);
     }
     let c = g.centroid;
@@ -126,14 +162,7 @@ pub fn compute_pose(g: &Geometry, cfg: &PoseConfig) -> Result<Pose, PoseError> {
         return Err(PoseError::NonFiniteCentroid);
     }
 
-    let n = scale(n, 1.0 / len);
-    let d = dot(n, c);
-    let flip = match cfg.normal_facing {
-        NormalFacing::TowardCamera => d > 0.0,
-        NormalFacing::AwayFromCamera => d < 0.0,
-        NormalFacing::AsGiven => false,
-    };
-    let n = if flip { scale(n, -1.0) } else { n };
+    let n = orient(normalise(n), c, cfg.normal_facing);
 
     let q = match cfg.method {
         OrientationMethod::ShortestArc => shortest_arc_from_z(n),
@@ -146,15 +175,27 @@ pub fn compute_pose(g: &Geometry, cfg: &PoseConfig) -> Result<Pose, PoseError> {
     })
 }
 
+/// Flips unit `n` according to `facing`; the camera is at the origin, so
+/// `n · c` tells whether n points away from (> 0) or toward (< 0) the camera.
+fn orient(n: Vec3, c: Vec3, facing: NormalFacing) -> Vec3 {
+    let d = dot(n, c);
+    let flip = match facing {
+        NormalFacing::TowardCamera => d > 0.0,
+        NormalFacing::AwayFromCamera => d < 0.0,
+        NormalFacing::AsGiven => false,
+    };
+    if flip {
+        scale(n, -1.0)
+    } else {
+        n
+    }
+}
+
 /// Minimal rotation taking +Z onto unit `n`; n = -Z gives 180° about +X.
+/// Not normalised (see [`canonical`]).
 fn shortest_arc_from_z(n: Vec3) -> Quaternion {
     if n.z <= -1.0 {
-        return Quaternion {
-            x: 1.0,
-            y: 0.0,
-            z: 0.0,
-            w: 0.0,
-        };
+        return ROT_X_180;
     }
     // (+Z × n, 1 + +Z·n)
     Quaternion {
@@ -165,27 +206,22 @@ fn shortest_arc_from_z(n: Vec3) -> Quaternion {
     }
 }
 
-/// Rotation whose columns are [x y z] with z = n and x from camera +X (fallback +Y).
+/// Rotation whose columns are [x y z] with z = unit `n` and x = camera +X
+/// projected onto the plane ⟂ n (camera +Y when n is parallel to +X).
 fn normal_reference_x(z: Vec3) -> Quaternion {
+    // Remove the component along z.
     let project = |r: Vec3| sub(r, scale(z, dot(r, z)));
-    let mut x = project(Vec3 {
-        x: 1.0,
-        y: 0.0,
-        z: 0.0,
-    });
+    let mut x = project(UNIT_X);
     if norm(x) < REFERENCE_FALLBACK_LENGTH {
-        x = project(Vec3 {
-            x: 0.0,
-            y: 1.0,
-            z: 0.0,
-        });
+        x = project(UNIT_Y);
     }
-    let x = scale(x, 1.0 / norm(x));
+    let x = normalise(x);
     let y = cross(z, x);
     matrix_to_quaternion([[x.x, y.x, z.x], [x.y, y.y, z.y], [x.z, y.z, z.z]])
 }
 
-/// Rotation matrix (row-major) to quaternion, branching on the largest diagonal term.
+/// Rotation matrix (row-major, `r[row][col]`) to quaternion (Shepperd's method:
+/// branch on the trace or the largest diagonal term to avoid dividing by ~0).
 fn matrix_to_quaternion(r: [[f64; 3]; 3]) -> Quaternion {
     let tr = r[0][0] + r[1][1] + r[2][2];
     if tr > 0.0 {
@@ -223,7 +259,7 @@ fn matrix_to_quaternion(r: [[f64; 3]; 3]) -> Quaternion {
     }
 }
 
-/// Unit length, w >= 0.
+/// Scales `q` to unit length with `w >= 0` (q and -q are the same rotation).
 fn canonical(q: Quaternion) -> Quaternion {
     let len = (q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w).sqrt();
     let k = if q.w < 0.0 { -1.0 / len } else { 1.0 / len };
@@ -245,6 +281,11 @@ fn dot(a: Vec3, b: Vec3) -> f64 {
 
 fn norm(v: Vec3) -> f64 {
     dot(v, v).sqrt()
+}
+
+/// Caller guarantees `norm(v)` is not ~0.
+fn normalise(v: Vec3) -> Vec3 {
+    scale(v, 1.0 / norm(v))
 }
 
 fn scale(v: Vec3, k: f64) -> Vec3 {
