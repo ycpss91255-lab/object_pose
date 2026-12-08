@@ -191,8 +191,9 @@ fn unit_normal(n: Vec3) -> Option<Vec3> {
     };
     let s_len = norm(s);
     // m · |s| may be inf for huge finite normals: that is long enough.
-    // Written as !(len >= MIN) so a NaN length is rejected too.
-    if !(m * s_len >= MIN_NORMAL_LENGTH) {
+    // A NaN length is rejected too.
+    let len = m * s_len;
+    if len.is_nan() || len < MIN_NORMAL_LENGTH {
         return None;
     }
     Some(scale(s, 1.0 / s_len))

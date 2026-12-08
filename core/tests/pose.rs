@@ -4,10 +4,10 @@
 //! - Camera frame, camera at the origin, camera optical axis = +Z.
 //! - Quaternions are (x, y, z, w), unit length, normalised to w >= 0.
 //! - Rotation matrix -> quaternion (trace > -1 branch):
-//!     w = sqrt(1 + tr R) / 2
-//!     x = (R21 - R12) / 4w,  y = (R02 - R20) / 4w,  z = (R10 - R01) / 4w
+//!   w = sqrt(1 + tr R) / 2
+//!   x = (R21 - R12) / 4w,  y = (R02 - R20) / 4w,  z = (R10 - R01) / 4w
 //! - shortest_arc from a = +Z to unit n (n != -Z):
-//!     q = normalise( a × n , 1 + a·n ),  with +Z × (nx,ny,nz) = (-ny, nx, 0)
+//!   q = normalise( a × n , 1 + a·n ),  with +Z × (nx,ny,nz) = (-ny, nx, 0)
 
 use object_pose_core::{
     compute_pose, Geometry, NormalFacing, OrientationMethod, Plane, Pose, PoseConfig, PoseError,
@@ -109,7 +109,10 @@ const ROT_X_180: (f64, f64, f64, f64) = (1.0, 0.0, 0.0, 0.0);
 #[test]
 fn position_equals_centroid() {
     let g = geom(v(0.1, -0.2, 1.5), v(0.0, 0.0, -1.0), 100);
-    for method in [OrientationMethod::ShortestArc, OrientationMethod::NormalReferenceX] {
+    for method in [
+        OrientationMethod::ShortestArc,
+        OrientationMethod::NormalReferenceX,
+    ] {
         let p = pose_of(&g, &cfg(method, NormalFacing::AsGiven));
         assert_eq!(p.position.x, 0.1);
         assert_eq!(p.position.y, -0.2);
@@ -151,7 +154,10 @@ fn shortest_arc_facing_plane_away_from_camera() {
 
 #[test]
 fn shortest_arc_facing_plane_as_given() {
-    let p = pose_of(&facing_plane(), &cfg(OrientationMethod::ShortestArc, NormalFacing::AsGiven));
+    let p = pose_of(
+        &facing_plane(),
+        &cfg(OrientationMethod::ShortestArc, NormalFacing::AsGiven),
+    );
     assert_quat(&p.orientation, ROT_X_180);
 }
 
@@ -161,7 +167,10 @@ fn shortest_arc_facing_plane_as_given() {
 fn normal_reference_x_facing_plane_toward_camera() {
     let p = pose_of(
         &facing_plane(),
-        &cfg(OrientationMethod::NormalReferenceX, NormalFacing::TowardCamera),
+        &cfg(
+            OrientationMethod::NormalReferenceX,
+            NormalFacing::TowardCamera,
+        ),
     );
     assert_quat(&p.orientation, ROT_X_180);
     assert_vec(rotate(&p.orientation, Z), (0.0, 0.0, -1.0));
@@ -173,7 +182,10 @@ fn normal_reference_x_facing_plane_toward_camera() {
 fn normal_reference_x_facing_plane_away_from_camera() {
     let p = pose_of(
         &facing_plane(),
-        &cfg(OrientationMethod::NormalReferenceX, NormalFacing::AwayFromCamera),
+        &cfg(
+            OrientationMethod::NormalReferenceX,
+            NormalFacing::AwayFromCamera,
+        ),
     );
     assert_quat(&p.orientation, IDENTITY);
 }
@@ -194,7 +206,10 @@ fn normal_reference_x_facing_plane_as_given() {
 #[test]
 fn toward_camera_flips_normal_pointing_away() {
     let g = geom(v(0.0, 0.0, 1.0), v(0.0, 0.0, 1.0), 100);
-    let p = pose_of(&g, &cfg(OrientationMethod::ShortestArc, NormalFacing::TowardCamera));
+    let p = pose_of(
+        &g,
+        &cfg(OrientationMethod::ShortestArc, NormalFacing::TowardCamera),
+    );
     assert_quat(&p.orientation, ROT_X_180);
     assert_vec(rotate(&p.orientation, Z), (0.0, 0.0, -1.0));
 }
@@ -203,7 +218,10 @@ fn toward_camera_flips_normal_pointing_away() {
 #[test]
 fn away_from_camera_keeps_normal_pointing_away() {
     let g = geom(v(0.0, 0.0, 1.0), v(0.0, 0.0, 1.0), 100);
-    let p = pose_of(&g, &cfg(OrientationMethod::ShortestArc, NormalFacing::AwayFromCamera));
+    let p = pose_of(
+        &g,
+        &cfg(OrientationMethod::ShortestArc, NormalFacing::AwayFromCamera),
+    );
     assert_quat(&p.orientation, IDENTITY);
 }
 
@@ -211,7 +229,10 @@ fn away_from_camera_keeps_normal_pointing_away() {
 #[test]
 fn as_given_never_flips() {
     let g = geom(v(0.0, 0.0, 1.0), v(0.0, 0.0, 1.0), 100);
-    let p = pose_of(&g, &cfg(OrientationMethod::ShortestArc, NormalFacing::AsGiven));
+    let p = pose_of(
+        &g,
+        &cfg(OrientationMethod::ShortestArc, NormalFacing::AsGiven),
+    );
     assert_quat(&p.orientation, IDENTITY);
 }
 
@@ -234,9 +255,15 @@ fn centroid_at_origin_does_not_flip() {
 #[test]
 fn normal_is_normalised_before_use() {
     let g = geom(v(0.0, 0.0, 1.0), v(0.0, 0.0, -5.0), 100);
-    let p = pose_of(&g, &cfg(OrientationMethod::ShortestArc, NormalFacing::AsGiven));
+    let p = pose_of(
+        &g,
+        &cfg(OrientationMethod::ShortestArc, NormalFacing::AsGiven),
+    );
     assert_quat(&p.orientation, ROT_X_180);
-    let p = pose_of(&g, &cfg(OrientationMethod::NormalReferenceX, NormalFacing::AsGiven));
+    let p = pose_of(
+        &g,
+        &cfg(OrientationMethod::NormalReferenceX, NormalFacing::AsGiven),
+    );
     assert_quat(&p.orientation, ROT_X_180);
 }
 
@@ -255,10 +282,18 @@ const S: f64 = 0.577_350_269_189_625_8; // 1/√3
 //   q = (-s, s, 0, 1-s)/√(2-2s) = (-0.62796303.., 0.62796303.., 0, 0.45970084..)
 #[test]
 fn shortest_arc_oblique_toward_camera() {
-    let p = pose_of(&oblique(), &cfg(OrientationMethod::ShortestArc, NormalFacing::TowardCamera));
+    let p = pose_of(
+        &oblique(),
+        &cfg(OrientationMethod::ShortestArc, NormalFacing::TowardCamera),
+    );
     assert_quat(
         &p.orientation,
-        (-0.627_963_030_199_554_6, 0.627_963_030_199_554_6, 0.0, 0.459_700_843_380_983_05),
+        (
+            -0.627_963_030_199_554_6,
+            0.627_963_030_199_554_6,
+            0.0,
+            0.459_700_843_380_983_05,
+        ),
     );
     assert_vec(rotate(&p.orientation, Z), (S, S, -S));
 }
@@ -267,10 +302,18 @@ fn shortest_arc_oblique_toward_camera() {
 //   q = (s, -s, 0, 1+s)/√(2+2s) = (0.32505758.., -0.32505758.., 0, 0.88807383..)
 #[test]
 fn shortest_arc_oblique_away_from_camera() {
-    let p = pose_of(&oblique(), &cfg(OrientationMethod::ShortestArc, NormalFacing::AwayFromCamera));
+    let p = pose_of(
+        &oblique(),
+        &cfg(OrientationMethod::ShortestArc, NormalFacing::AwayFromCamera),
+    );
     assert_quat(
         &p.orientation,
-        (0.325_057_583_671_868_2, -0.325_057_583_671_868_2, 0.0, 0.888_073_833_977_115_3),
+        (
+            0.325_057_583_671_868_2,
+            -0.325_057_583_671_868_2,
+            0.0,
+            0.888_073_833_977_115_3,
+        ),
     );
     assert_vec(rotate(&p.orientation, Z), (-S, -S, S));
 }
@@ -290,7 +333,10 @@ fn shortest_arc_oblique_away_from_camera() {
 fn normal_reference_x_oblique_toward_camera() {
     let p = pose_of(
         &oblique(),
-        &cfg(OrientationMethod::NormalReferenceX, NormalFacing::TowardCamera),
+        &cfg(
+            OrientationMethod::NormalReferenceX,
+            NormalFacing::TowardCamera,
+        ),
     );
     assert_quat(
         &p.orientation,
@@ -320,7 +366,10 @@ fn normal_reference_x_oblique_toward_camera() {
 fn normal_reference_x_oblique_away_from_camera() {
     let p = pose_of(
         &oblique(),
-        &cfg(OrientationMethod::NormalReferenceX, NormalFacing::AwayFromCamera),
+        &cfg(
+            OrientationMethod::NormalReferenceX,
+            NormalFacing::AwayFromCamera,
+        ),
     );
     assert_quat(
         &p.orientation,
@@ -343,7 +392,10 @@ fn normal_reference_x_oblique_away_from_camera() {
 #[test]
 fn shortest_arc_normal_along_x() {
     let g = geom(v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0), 100);
-    let p = pose_of(&g, &cfg(OrientationMethod::ShortestArc, NormalFacing::AsGiven));
+    let p = pose_of(
+        &g,
+        &cfg(OrientationMethod::ShortestArc, NormalFacing::AsGiven),
+    );
     let h = std::f64::consts::FRAC_1_SQRT_2;
     assert_quat(&p.orientation, (0.0, h, 0.0, h));
     assert_vec(rotate(&p.orientation, Z), (1.0, 0.0, 0.0));
@@ -359,7 +411,10 @@ fn shortest_arc_normal_along_x() {
 #[test]
 fn normal_reference_x_falls_back_to_y_when_normal_is_plus_x() {
     let g = geom(v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0), 100);
-    let p = pose_of(&g, &cfg(OrientationMethod::NormalReferenceX, NormalFacing::AsGiven));
+    let p = pose_of(
+        &g,
+        &cfg(OrientationMethod::NormalReferenceX, NormalFacing::AsGiven),
+    );
     assert_quat(&p.orientation, (0.5, 0.5, 0.5, 0.5));
     assert_vec(rotate(&p.orientation, Z), (1.0, 0.0, 0.0));
     assert_vec(rotate(&p.orientation, X), (0.0, 1.0, 0.0));
@@ -372,7 +427,10 @@ fn normal_reference_x_falls_back_to_y_when_normal_is_plus_x() {
 #[test]
 fn normal_reference_x_falls_back_to_y_when_normal_is_minus_x() {
     let g = geom(v(0.0, 0.0, 1.0), v(-1.0, 0.0, 0.0), 100);
-    let p = pose_of(&g, &cfg(OrientationMethod::NormalReferenceX, NormalFacing::AsGiven));
+    let p = pose_of(
+        &g,
+        &cfg(OrientationMethod::NormalReferenceX, NormalFacing::AsGiven),
+    );
     assert_quat(&p.orientation, (-0.5, -0.5, 0.5, 0.5));
     assert_vec(rotate(&p.orientation, Z), (-1.0, 0.0, 0.0));
     assert_vec(rotate(&p.orientation, X), (0.0, 1.0, 0.0));
@@ -383,7 +441,10 @@ fn normal_reference_x_falls_back_to_y_when_normal_is_minus_x() {
 #[test]
 fn too_few_points_is_error() {
     let g = geom(v(0.0, 0.0, 1.0), v(0.0, 0.0, -1.0), 2);
-    let r = compute_pose(&g, &cfg(OrientationMethod::ShortestArc, NormalFacing::AsGiven));
+    let r = compute_pose(
+        &g,
+        &cfg(OrientationMethod::ShortestArc, NormalFacing::AsGiven),
+    );
     assert_eq!(r.err(), Some(PoseError::TooFewPoints { count: 2, min: 3 }));
 }
 
@@ -406,7 +467,10 @@ fn min_points_boundary_is_inclusive() {
 #[test]
 fn zero_normal_is_degenerate() {
     let g = geom(v(0.0, 0.0, 1.0), v(0.0, 0.0, 0.0), 100);
-    let r = compute_pose(&g, &cfg(OrientationMethod::ShortestArc, NormalFacing::AsGiven));
+    let r = compute_pose(
+        &g,
+        &cfg(OrientationMethod::ShortestArc, NormalFacing::AsGiven),
+    );
     assert_eq!(r.err(), Some(PoseError::DegenerateNormal));
 }
 
@@ -414,35 +478,50 @@ fn zero_normal_is_degenerate() {
 fn tiny_normal_is_degenerate() {
     // length 1e-10 < 1e-9
     let g = geom(v(0.0, 0.0, 1.0), v(0.0, 0.0, 1e-10), 100);
-    let r = compute_pose(&g, &cfg(OrientationMethod::NormalReferenceX, NormalFacing::AsGiven));
+    let r = compute_pose(
+        &g,
+        &cfg(OrientationMethod::NormalReferenceX, NormalFacing::AsGiven),
+    );
     assert_eq!(r.err(), Some(PoseError::DegenerateNormal));
 }
 
 #[test]
 fn nan_normal_is_degenerate() {
     let g = geom(v(0.0, 0.0, 1.0), v(f64::NAN, 0.0, -1.0), 100);
-    let r = compute_pose(&g, &cfg(OrientationMethod::ShortestArc, NormalFacing::AsGiven));
+    let r = compute_pose(
+        &g,
+        &cfg(OrientationMethod::ShortestArc, NormalFacing::AsGiven),
+    );
     assert_eq!(r.err(), Some(PoseError::DegenerateNormal));
 }
 
 #[test]
 fn infinite_normal_is_degenerate() {
     let g = geom(v(0.0, 0.0, 1.0), v(0.0, f64::INFINITY, -1.0), 100);
-    let r = compute_pose(&g, &cfg(OrientationMethod::ShortestArc, NormalFacing::AsGiven));
+    let r = compute_pose(
+        &g,
+        &cfg(OrientationMethod::ShortestArc, NormalFacing::AsGiven),
+    );
     assert_eq!(r.err(), Some(PoseError::DegenerateNormal));
 }
 
 #[test]
 fn nan_centroid_is_error() {
     let g = geom(v(0.0, f64::NAN, 1.0), v(0.0, 0.0, -1.0), 100);
-    let r = compute_pose(&g, &cfg(OrientationMethod::ShortestArc, NormalFacing::AsGiven));
+    let r = compute_pose(
+        &g,
+        &cfg(OrientationMethod::ShortestArc, NormalFacing::AsGiven),
+    );
     assert_eq!(r.err(), Some(PoseError::NonFiniteCentroid));
 }
 
 #[test]
 fn infinite_centroid_is_error() {
     let g = geom(v(f64::NEG_INFINITY, 0.0, 1.0), v(0.0, 0.0, -1.0), 100);
-    let r = compute_pose(&g, &cfg(OrientationMethod::ShortestArc, NormalFacing::AsGiven));
+    let r = compute_pose(
+        &g,
+        &cfg(OrientationMethod::ShortestArc, NormalFacing::AsGiven),
+    );
     assert_eq!(r.err(), Some(PoseError::NonFiniteCentroid));
 }
 
@@ -630,7 +709,10 @@ fn shortest_arc_tiny_tilt_from_minus_z_does_not_underflow_to_nan() {
 #[test]
 fn subnormal_normal_is_degenerate() {
     let g = geom(v(0.0, 0.0, 1.0), v(1e-310, 0.0, 0.0), 100);
-    for method in [OrientationMethod::ShortestArc, OrientationMethod::NormalReferenceX] {
+    for method in [
+        OrientationMethod::ShortestArc,
+        OrientationMethod::NormalReferenceX,
+    ] {
         let r = compute_pose(&g, &cfg(method, NormalFacing::AsGiven));
         assert_eq!(r.err(), Some(PoseError::DegenerateNormal));
     }
