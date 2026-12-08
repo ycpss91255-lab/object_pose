@@ -4,10 +4,11 @@
 
 ## 用途
 
-- 輸入 `ObjectGeometry`：中心點、擬合平面（法向量），皆在相機座標系。
-- 輸出 `ObjectPose`：
+- 輸入 `ObjectGeometryArray`：每個請求一則，每項含 `prompt_name`、`instance_id`、`ObjectGeometry`（中心點、擬合平面〔法向量〕，皆在相機座標系）。
+- 輸出 `ObjectPoseArray`：每個請求一則，每項含 `prompt_name`、`instance_id`、`pose`、`normal`。
   - 位置＝輸入的中心點。
   - 方向由平面法向量推得（算法見〈參數〉）。
+  - `normal`＝實際使用的單位法向量（正規化並套用 `orientation.normal_facing` 之後；相機 +Z 經 `pose` 的方向旋轉後即為 `normal`）。
   - 座標系維持相機座標系；**不轉換到機器人座標**，座標轉換由下游以 tf 處理（D28）。
 - 物體資訊只來自輸入資料，程式內不寫死任何物件知識（D25）。
 
@@ -15,8 +16,23 @@
 
 | 方向 | topic | 型別 | 備註 |
 |---|---|---|---|
-| 輸入 | `~/input/geometry` | `ObjectGeometry` | 預定，待範本（ros_node-rs#1）與 `module.toml` |
-| 輸出 | `~/output/pose` | `ObjectPose` | 預定，待範本（ros_node-rs#1）與 `module.toml` |
+| 輸入 | `~/input/geometry` | `ObjectGeometryArray` | 預定，待範本（ros_node-rs#1）與 `module.toml` |
+| 輸出 | `~/output/pose` | `ObjectPoseArray` | 預定，待範本（ros_node-rs#1）與 `module.toml` |
+
+每個請求輸入一則 `ObjectGeometryArray`，每項含 `prompt_name`、`instance_id`、`ObjectGeometry`（中心點、擬合平面）。
+
+每個請求輸出**一則** `ObjectPoseArray`（RequestHeader＋各項）。每項：
+
+| 欄位 | 說明 |
+|---|---|
+| `prompt_name` | 原樣帶自輸入 |
+| `instance_id` | 原樣帶自輸入（u32） |
+| `pose` | 位置＝中心點；方向見〈計算步驟〉 |
+| `normal` | 實際使用的單位法向量（正規化＋`normal_facing` 之後） |
+
+- 輸出順序與輸入相同。
+- 全有或全無：任一項失敗 → 整個請求回報 FAILED，**不送任何訊息**（不輸出部分結果）。核心 `compute_pose_array` 回傳第一個失敗項的 `ItemError`（`index`、`prompt_name`、`instance_id`、`error`）。
+- 空輸入（沒有任何物體）→ 輸出空的 `ObjectPoseArray`，不算失敗。
 
 ## 參數
 
@@ -53,13 +69,15 @@
 
 ## 失敗
 
-以下情況回報 FAILED（核心 `compute_pose` 回傳 `PoseError`；外層的回報方式依 pipeline_scheduler#2）。檢查順序如下：
+以下情況回報 FAILED（核心 `compute_pose` 回傳 `PoseError`；外層的回報方式依 pipeline_scheduler#2）。請求中任一項失敗即整個請求 FAILED、不送訊息（見〈輸入輸出〉）。單項的檢查順序如下：
 
 | 情況 | `PoseError` |
 |---|---|
 | 點數 < `min_points` | `TooFewPoints { count, min }` |
 | 法向量退化：任一分量非有限（NaN/inf），或長度 < 1e-9（長度依〈計算步驟〉1 計算；分量極大時長度可能是 inf，視為夠長、不算退化） | `DegenerateNormal` |
 | 中心點任一分量非有限 | `NonFiniteCentroid` |
+
+上游平面未計算時，`ObjectGeometry.plane` 各欄位皆為 NaN，落在「法向量退化」→ `DegenerateNormal` → 整個請求 FAILED。
 
 ## 開發
 

@@ -717,3 +717,109 @@ fn subnormal_normal_is_degenerate() {
         assert_eq!(r.err(), Some(PoseError::DegenerateNormal));
     }
 }
+
+// ---------------------------------------------------------------- round 5: Pose.normal (issue #1 array round)
+// `Pose.normal` is the unit normal actually used: the input normal normalised,
+// then flipped by the facing rule. Rotating +Z by `orientation` gives `normal`.
+
+fn assert_normal(p: &Pose, e: (f64, f64, f64)) {
+    assert_vec((p.normal.x, p.normal.y, p.normal.z), e);
+    let r = rotate(&p.orientation, Z);
+    assert_vec(r, (p.normal.x, p.normal.y, p.normal.z));
+}
+
+const BOTH_METHODS: [OrientationMethod; 2] = [
+    OrientationMethod::ShortestArc,
+    OrientationMethod::NormalReferenceX,
+];
+
+// Facing plane n=(0,0,-1), c=(0,0,1): toward/as_given keep -Z, away flips to +Z.
+#[test]
+fn pose_normal_facing_plane_per_facing_rule() {
+    for method in BOTH_METHODS {
+        let p = pose_of(&facing_plane(), &cfg(method, NormalFacing::TowardCamera));
+        assert_normal(&p, (0.0, 0.0, -1.0));
+        let p = pose_of(&facing_plane(), &cfg(method, NormalFacing::AwayFromCamera));
+        assert_normal(&p, (0.0, 0.0, 1.0));
+        let p = pose_of(&facing_plane(), &cfg(method, NormalFacing::AsGiven));
+        assert_normal(&p, (0.0, 0.0, -1.0));
+    }
+}
+
+// n=(0,0,1), c=(0,0,1): toward_camera flips to -Z; away and as_given keep +Z.
+#[test]
+fn pose_normal_flipped_toward_camera() {
+    let g = geom(v(0.0, 0.0, 1.0), v(0.0, 0.0, 1.0), 100);
+    for method in BOTH_METHODS {
+        let p = pose_of(&g, &cfg(method, NormalFacing::TowardCamera));
+        assert_normal(&p, (0.0, 0.0, -1.0));
+        let p = pose_of(&g, &cfg(method, NormalFacing::AwayFromCamera));
+        assert_normal(&p, (0.0, 0.0, 1.0));
+        let p = pose_of(&g, &cfg(method, NormalFacing::AsGiven));
+        assert_normal(&p, (0.0, 0.0, 1.0));
+    }
+}
+
+// (0,0,-5) is normalised to (0,0,-1).
+#[test]
+fn pose_normal_is_unit_length() {
+    let g = geom(v(0.0, 0.0, 1.0), v(0.0, 0.0, -5.0), 100);
+    for method in BOTH_METHODS {
+        let p = pose_of(&g, &cfg(method, NormalFacing::AsGiven));
+        assert_normal(&p, (0.0, 0.0, -1.0));
+    }
+}
+
+// Oblique (1,1,-1), c=(0,0,2): toward -> (s,s,-s), away -> (-s,-s,s).
+#[test]
+fn pose_normal_oblique() {
+    for method in BOTH_METHODS {
+        let p = pose_of(&oblique(), &cfg(method, NormalFacing::TowardCamera));
+        assert_normal(&p, (S, S, -S));
+        let p = pose_of(&oblique(), &cfg(method, NormalFacing::AwayFromCamera));
+        assert_normal(&p, (-S, -S, S));
+    }
+}
+
+// Huge finite normal (1e200,...) -> (s,s,s) without overflow.
+#[test]
+fn pose_normal_huge_finite_normal() {
+    for method in BOTH_METHODS {
+        let p = pose_of(&huge_normal(), &cfg(method, NormalFacing::AsGiven));
+        assert_normal(&p, (S, S, S));
+    }
+}
+
+// normal_reference_x fallback case n = +X: normal stays +X.
+#[test]
+fn pose_normal_plus_x() {
+    let g = geom(v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0), 100);
+    for method in BOTH_METHODS {
+        let p = pose_of(&g, &cfg(method, NormalFacing::AsGiven));
+        assert_normal(&p, X);
+    }
+}
+
+// ---------------------------------------------------------------- round 5: plane not computed
+// Upstream sends all plane fields NaN when the plane was not computed.
+#[test]
+fn all_nan_plane_is_degenerate_normal() {
+    let g = Geometry {
+        centroid: v(0.0, 0.0, 1.0),
+        plane: Plane {
+            normal: v(f64::NAN, f64::NAN, f64::NAN),
+            distance: f64::NAN,
+        },
+        point_count: 100,
+    };
+    for method in BOTH_METHODS {
+        for facing in [
+            NormalFacing::TowardCamera,
+            NormalFacing::AwayFromCamera,
+            NormalFacing::AsGiven,
+        ] {
+            let r = compute_pose(&g, &cfg(method, facing));
+            assert_eq!(r.err(), Some(PoseError::DegenerateNormal));
+        }
+    }
+}
