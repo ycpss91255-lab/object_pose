@@ -44,3 +44,18 @@
 #
 #   # A one-time bringup step (create a runtime dir, wait on a device).
 #   mkdir -p "${HOME}/.cache/myapp"
+
+# object_pose: the ROS environment plus the interface packages pinned in
+# interfaces.repos (Dockerfile stage `interfaces`), so an interactive
+# `just docker run` shell can colcon build / cargo build against
+# vision_interfaces without sourcing anything by hand. `set +u` because
+# ROS's setup.bash dereferences unbound variables and the orchestrator runs
+# under `set -u`; the guard keeps an image without the overlay working.
+set +u
+# shellcheck disable=SC1090,SC1091
+source "/opt/ros/${ROS_DISTRO}/setup.bash" --
+if [[ -f /opt/interfaces_ws/install/setup.bash ]]; then
+  # shellcheck disable=SC1091
+  source /opt/interfaces_ws/install/setup.bash --
+fi
+set -u

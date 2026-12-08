@@ -19,9 +19,11 @@ use ros_env::vision_interfaces::msg::{
 };
 
 fn geometry(prompt: &str, id: u32, c: [f64; 3], wh: (u32, u32), coef: [f64; 4]) -> ObjectGeometry {
-    let mut g = ObjectGeometry::default();
-    g.prompt_name = prompt.to_string();
-    g.instance_id = id;
+    let mut g = ObjectGeometry {
+        prompt_name: prompt.to_string(),
+        instance_id: id,
+        ..Default::default()
+    };
     g.centroid.x = c[0];
     g.centroid.y = c[1];
     g.centroid.z = c[2];
@@ -34,7 +36,10 @@ fn geometry(prompt: &str, id: u32, c: [f64; 3], wh: (u32, u32), coef: [f64; 4]) 
 fn header() -> RequestHeader {
     RequestHeader {
         request_id: "req-42".to_string(),
-        stamp: Time { sec: 12, nanosec: 34 },
+        stamp: Time {
+            sec: 12,
+            nanosec: 34,
+        },
         frame_id: "camera".to_string(),
     }
 }
@@ -44,9 +49,22 @@ fn pose_item(prompt: &str, id: u32, p: [f64; 3], q: [f64; 4], n: [f64; 3]) -> Po
         prompt_name: prompt.to_string(),
         instance_id: id,
         pose: Pose {
-            position: Vec3 { x: p[0], y: p[1], z: p[2] },
-            orientation: Quaternion { x: q[0], y: q[1], z: q[2], w: q[3] },
-            normal: Vec3 { x: n[0], y: n[1], z: n[2] },
+            position: Vec3 {
+                x: p[0],
+                y: p[1],
+                z: p[2],
+            },
+            orientation: Quaternion {
+                x: q[0],
+                y: q[1],
+                z: q[2],
+                w: q[3],
+            },
+            normal: Vec3 {
+                x: n[0],
+                y: n[1],
+                z: n[2],
+            },
         },
     }
 }
@@ -60,9 +78,17 @@ fn geometry_item_maps_every_field() {
             prompt_name: "cup".to_string(),
             instance_id: 7,
             geometry: Geometry {
-                centroid: Vec3 { x: 0.1, y: -0.2, z: 1.5 },
+                centroid: Vec3 {
+                    x: 0.1,
+                    y: -0.2,
+                    z: 1.5
+                },
                 plane: Plane {
-                    normal: Vec3 { x: 0.0, y: 0.6, z: -0.8 },
+                    normal: Vec3 {
+                        x: 0.0,
+                        y: 0.6,
+                        z: -0.8
+                    },
                     distance: 1.25,
                 },
                 point_count: 12,
@@ -73,16 +99,32 @@ fn geometry_item_maps_every_field() {
 
 #[test]
 fn point_count_is_width_times_height() {
-    for (w, h, want) in [(0, 0, 0), (5, 0, 0), (640, 1, 640), (1, 480, 480), (640, 480, 307_200)] {
+    for (w, h, want) in [
+        (0, 0, 0),
+        (5, 0, 0),
+        (640, 1, 640),
+        (1, 480, 480),
+        (640, 480, 307_200),
+    ] {
         let g = geometry("a", 1, [0.0, 0.0, 1.0], (w, h), [0.0, 0.0, -1.0, 1.0]);
-        assert_eq!(geometry_item(&g).geometry.point_count, want, "width {w} height {h}");
+        assert_eq!(
+            geometry_item(&g).geometry.point_count,
+            want,
+            "width {w} height {h}"
+        );
     }
 }
 
 #[test]
 fn point_count_does_not_overflow_u32() {
     // 70000 * 70000 > u32::MAX: the product is taken in usize.
-    let g = geometry("a", 1, [0.0, 0.0, 1.0], (70_000, 70_000), [0.0, 0.0, -1.0, 1.0]);
+    let g = geometry(
+        "a",
+        1,
+        [0.0, 0.0, 1.0],
+        (70_000, 70_000),
+        [0.0, 0.0, -1.0, 1.0],
+    );
     assert_eq!(geometry_item(&g).geometry.point_count, 4_900_000_000usize);
 }
 
@@ -97,13 +139,14 @@ fn nan_plane_is_passed_through_as_nan() {
 
 #[test]
 fn geometry_items_keeps_the_input_order() {
-    let mut msg = ObjectGeometryArray::default();
-    msg.header = header();
-    msg.geometries = vec![
-        geometry("b", 2, [0.0, 0.0, 1.0], (1, 1), [0.0, 0.0, -1.0, 0.0]),
-        geometry("a", 1, [0.0, 0.0, 2.0], (2, 1), [0.0, 0.0, -1.0, 0.0]),
-        geometry("c", 3, [0.0, 0.0, 3.0], (3, 1), [0.0, 0.0, -1.0, 0.0]),
-    ];
+    let msg = ObjectGeometryArray {
+        header: header(),
+        geometries: vec![
+            geometry("b", 2, [0.0, 0.0, 1.0], (1, 1), [0.0, 0.0, -1.0, 0.0]),
+            geometry("a", 1, [0.0, 0.0, 2.0], (2, 1), [0.0, 0.0, -1.0, 0.0]),
+            geometry("c", 3, [0.0, 0.0, 3.0], (3, 1), [0.0, 0.0, -1.0, 0.0]),
+        ],
+    };
     let items = geometry_items(&msg);
     let got: Vec<(String, u32, usize)> = items
         .iter()
@@ -122,7 +165,13 @@ fn geometry_items_of_an_empty_array_is_empty() {
 
 #[test]
 fn object_pose_maps_every_field() {
-    let item = pose_item("cup", 7, [0.1, 0.2, 1.0], [1.0, 0.0, 0.0, 0.0], [0.0, 0.0, -1.0]);
+    let item = pose_item(
+        "cup",
+        7,
+        [0.1, 0.2, 1.0],
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, -1.0],
+    );
     let m: ObjectPose = object_pose(&item);
     assert_eq!(m.prompt_name, "cup");
     assert_eq!(m.instance_id, 7);
@@ -153,8 +202,20 @@ fn object_pose_keeps_quaternion_component_order() {
 #[test]
 fn pose_array_keeps_the_header_and_the_item_order() {
     let items = vec![
-        pose_item("b", 2, [0.0, 0.0, 2.0], [1.0, 0.0, 0.0, 0.0], [0.0, 0.0, -1.0]),
-        pose_item("a", 1, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0, 0.0], [0.0, 0.0, -1.0]),
+        pose_item(
+            "b",
+            2,
+            [0.0, 0.0, 2.0],
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 0.0, -1.0],
+        ),
+        pose_item(
+            "a",
+            1,
+            [0.0, 0.0, 1.0],
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 0.0, -1.0],
+        ),
     ];
     let m = pose_array(&header(), &items);
     assert_eq!(m.header.request_id, "req-42");

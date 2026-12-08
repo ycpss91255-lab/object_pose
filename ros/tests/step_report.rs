@@ -8,8 +8,8 @@
 //!   a reason text; for AllFailed it gives the number of failed items.
 
 use node_core::{
-    compute_pose_array, ArrayError, Geometry, GeometryItem, NormalFacing, OrientationMethod,
-    Plane, PoseConfig, PoseError, SkippedItem, Vec3,
+    compute_pose_array, ArrayError, Geometry, GeometryItem, NormalFacing, OrientationMethod, Plane,
+    PoseConfig, PoseError, SkippedItem, Vec3,
 };
 use node_ros::step::{step_report, StepReport};
 
@@ -26,19 +26,42 @@ fn item(prompt: &str, id: u32, normal: Vec3) -> GeometryItem {
         prompt_name: prompt.to_string(),
         instance_id: id,
         geometry: Geometry {
-            centroid: Vec3 { x: 0.0, y: 0.0, z: 1.0 },
-            plane: Plane { normal, distance: 1.0 },
+            centroid: Vec3 {
+                x: 0.0,
+                y: 0.0,
+                z: 1.0,
+            },
+            plane: Plane {
+                normal,
+                distance: 1.0,
+            },
             point_count: 10,
         },
     }
 }
 
 fn good(prompt: &str, id: u32) -> GeometryItem {
-    item(prompt, id, Vec3 { x: 0.0, y: 0.0, z: -1.0 })
+    item(
+        prompt,
+        id,
+        Vec3 {
+            x: 0.0,
+            y: 0.0,
+            z: -1.0,
+        },
+    )
 }
 
 fn bad(prompt: &str, id: u32) -> GeometryItem {
-    item(prompt, id, Vec3 { x: f64::NAN, y: f64::NAN, z: f64::NAN })
+    item(
+        prompt,
+        id,
+        Vec3 {
+            x: f64::NAN,
+            y: f64::NAN,
+            z: f64::NAN,
+        },
+    )
 }
 
 #[test]
