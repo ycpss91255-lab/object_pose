@@ -1,0 +1,13 @@
+# Contract of this module for pipeline_scheduler: its ports and their
+# message types. Ports match topics.<input|output>.<port> in
+# config/object_pose.param.yaml.
+[module]
+name = "object_pose"
+
+[[inputs]]
+port = "geometry"
+type = "vision_interfaces/msg/ObjectGeometryArray"
+
+[[outputs]]
+port = "pose"
+type = "vision_interfaces/msg/ObjectPoseArray"

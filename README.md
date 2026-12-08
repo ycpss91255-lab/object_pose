@@ -86,12 +86,16 @@
 
 ## 開發
 
-```sh
-just test   # 在 Docker（`Dockerfile.dev`：rust:1-bookworm＋rustfmt＋clippy）內跑核心單元測試，不需 ROS
-just lint   # fmt + clippy
-```
+所有建置與測試都在 Docker 裡跑，host 只需要 Docker 和 just（結構照 ros_node-rs 範本：純 Rust 核心 crate `core/`〔`node_core`，不依賴 ROS〕＋ROS 外層 crate `ros/`〔`node_ros`，rclrs〕）。
 
-目前結構是暫時版：只有純 Rust 核心 crate `core/`（`object_pose_core`，不依賴 ROS）。ROS 外層、`module.toml`、參數檔等 ros_node-rs#1 範本落地後再加。
+| 指令 | 內容 |
+|---|---|
+| `just build` | 建 devel 映像，在容器裡 `cargo build` |
+| `just test` | 建 devel-test 映像，跑 `test/bats/` 的 unit、repo、image 三組測試，含 `cargo test --workspace` |
+| `just lint` | 在 devel 映像裡跑 `cargo fmt --check` 和 `cargo clippy`（警告視為錯誤） |
+| `just docker run` | 進入 devel 容器的互動 shell |
+
+CI（`.github/workflows/main.yaml`）的 `gate` 跑 `just test`。
 
 ## 授權
 

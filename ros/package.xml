@@ -3,7 +3,7 @@
 <package format="3">
   <name>node_ros</name>
   <version>0.1.0</version>
-  <description>ROS 2 adapter around node_core (rclrs), with the example node ros_node.</description>
+  <description>ROS 2 adapter around node_core (rclrs), with the node object_pose.</description>
   <maintainer email="noreply@example.com">ros_node-rs</maintainer>
   <license>Apache-2.0</license>
 

@@ -1,0 +1,31 @@
+# Repo default parameters of object_pose: every default lives here, not in code.
+/**:
+  ros__parameters:
+    topics:
+      input:
+        geometry: ~/input/geometry
+      output:
+        pose: ~/output/pose
+    # Between processing stages: reliable, volatile, keep last.
+    qos:
+      input:
+        geometry:
+          reliability: reliable
+          durability: volatile
+          history: keep_last
+          depth: 10
+      output:
+        pose:
+          reliability: reliable
+          durability: volatile
+          history: keep_last
+          depth: 10
+    orientation:
+      # How the orientation is derived from the plane normal:
+      # normal_reference_x | shortest_arc.
+      method: normal_reference_x
+      # Which way the normal is made to point first:
+      # toward_camera | away_from_camera | as_given.
+      normal_facing: toward_camera
+    # Items fitted from fewer points are skipped (TooFewPoints).
+    min_points: 3

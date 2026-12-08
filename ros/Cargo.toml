@@ -14,9 +14,9 @@ node_core.workspace = true
 rclrs.workspace = true
 ros-env.workspace = true
 
-# The example node (ROS executable `ros2 run node_ros ros_node`).
+# The node (ROS executable `ros2 run node_ros object_pose`).
 [[bin]]
-name = "ros_node"
+name = "object_pose"
 path = "src/main.rs"
 
 # Health check `node_ready <node full name>` (node_ros::ready).
