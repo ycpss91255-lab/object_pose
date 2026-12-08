@@ -90,7 +90,8 @@ pub struct PoseConfig {
     pub min_points: usize,
 }
 
-/// Why no pose could be computed (reported as FAILED by the outer layer).
+/// Why no pose could be computed for one item. In [`compute_pose_array`] the
+/// item is skipped; the request fails only per [`ArrayError`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PoseError {
     /// `point_count < min_points`.
@@ -217,8 +218,13 @@ pub enum ArrayError {
     AllFailed { skipped: Vec<SkippedItem> },
 }
 
-/// Computes one pose per item, skipping items that fail. Fails only when
-/// there are no items or every item fails.
+/// Computes one pose per item, skipping items that fail (D38: output what we can).
+///
+/// Each pose equals [`compute_pose`] on its item. On `Ok`, `skipped` may be
+/// empty; the outer layer lists the skipped items (prompt_name, instance_id)
+/// in StepStatus.detail. Fails only when there are no items
+/// ([`ArrayError::NoItems`]) or every item fails ([`ArrayError::AllFailed`],
+/// listing all of them).
 pub fn compute_pose_array(
     items: &[GeometryItem],
     cfg: &PoseConfig,
