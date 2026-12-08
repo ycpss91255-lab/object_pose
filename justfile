@@ -4,12 +4,12 @@ docker_run := "docker run --rm -u " + `id -u` + ":" + `id -g` + " -v " + justfil
 
 # Build the interim dev image (rust:1-bookworm + rustfmt + clippy).
 image-build:
-    docker build -q -t {{image}} -f Dockerfile.dev .
+    @docker build -q -t {{image}} -f Dockerfile.dev .
 
 # Run the CI workflow check, then all core unit tests, inside Docker (no ROS needed).
 test *args: image-build
-    {{docker_run}} sh -c "sh tests/ci_gate_test.sh && cargo test --workspace {{args}}"
+    @{{docker_run}} sh -c "sh tests/ci_gate_test.sh && cargo test --workspace {{args}}"
 
 # Format check + clippy inside Docker.
 lint: image-build
-    {{docker_run}} sh -c "cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings"
+    @{{docker_run}} sh -c "cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings"
