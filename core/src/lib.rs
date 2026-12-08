@@ -153,16 +153,13 @@ pub fn compute_pose(g: &Geometry, cfg: &PoseConfig) -> Result<Pose, PoseError> {
             min: cfg.min_points,
         });
     }
-    let n = g.plane.normal;
-    if !is_finite(n) || norm(n) < MIN_NORMAL_LENGTH {
-        return Err(PoseError::DegenerateNormal);
-    }
+    let n = unit_normal(g.plane.normal).ok_or(PoseError::DegenerateNormal)?;
     let c = g.centroid;
     if !is_finite(c) {
         return Err(PoseError::NonFiniteCentroid);
     }
 
-    let n = orient(normalise(n), c, cfg.normal_facing);
+    let n = orient(n, c, cfg.normal_facing);
 
     let q = match cfg.method {
         OrientationMethod::ShortestArc => shortest_arc_from_z(n),
@@ -173,6 +170,26 @@ pub fn compute_pose(g: &Geometry, cfg: &PoseConfig) -> Result<Pose, PoseError> {
         position: c,
         orientation: canonical(q),
     })
+}
+
+/// Unit normal of `n`, or `None` if `n` has a non-finite component or its
+/// length is below [`MIN_NORMAL_LENGTH`]. Scales by the largest component
+/// first so huge finite normals do not overflow to inf when squared.
+fn unit_normal(n: Vec3) -> Option<Vec3> {
+    if !is_finite(n) {
+        return None;
+    }
+    let m = n.x.abs().max(n.y.abs()).max(n.z.abs());
+    if m == 0.0 {
+        return None;
+    }
+    let s = scale(n, 1.0 / m);
+    let s_len = norm(s);
+    // m · |s| may be inf for huge finite normals: that is long enough.
+    if m * s_len < MIN_NORMAL_LENGTH {
+        return None;
+    }
+    Some(scale(s, 1.0 / s_len))
 }
 
 /// Flips unit `n` according to `facing`; the camera is at the origin, so
@@ -191,18 +208,26 @@ fn orient(n: Vec3, c: Vec3, facing: NormalFacing) -> Vec3 {
     }
 }
 
-/// Minimal rotation taking +Z onto unit `n`; n = -Z gives 180° about +X.
-/// Not normalised (see [`canonical`]).
+/// Minimal rotation taking +Z onto unit `n`: (+Z × n, 1 + +Z·n); n = -Z
+/// gives 180° about +X. Not normalised (see [`canonical`]).
 fn shortest_arc_from_z(n: Vec3) -> Quaternion {
-    if n.z <= -1.0 {
+    if n.z >= 0.0 {
+        return Quaternion {
+            x: -n.y,
+            y: n.x,
+            z: 0.0,
+            w: 1.0 + n.z,
+        };
+    }
+    if n.x == 0.0 && n.y == 0.0 {
         return ROT_X_180;
     }
-    // (+Z × n, 1 + +Z·n)
+    // Near -Z, 1 + nz cancels; for unit n, 1 + nz = (nx² + ny²) / (1 - nz).
     Quaternion {
         x: -n.y,
         y: n.x,
         z: 0.0,
-        w: 1.0 + n.z,
+        w: (n.x * n.x + n.y * n.y) / (1.0 - n.z),
     }
 }
 
