@@ -285,14 +285,18 @@ fn matrix_to_quaternion(r: [[f64; 3]; 3]) -> Quaternion {
 }
 
 /// Scales `q` to unit length with `w >= 0` (q and -q are the same rotation).
+/// Divides by the largest absolute component first so squaring cannot
+/// underflow to 0 or overflow to inf. Caller guarantees `q` is not all zero.
 fn canonical(q: Quaternion) -> Quaternion {
-    let len = (q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w).sqrt();
-    let k = if q.w < 0.0 { -1.0 / len } else { 1.0 / len };
+    let m = q.x.abs().max(q.y.abs()).max(q.z.abs()).max(q.w.abs());
+    let (x, y, z, w) = (q.x / m, q.y / m, q.z / m, q.w / m);
+    let len = (x * x + y * y + z * z + w * w).sqrt();
+    let k = if w < 0.0 { -1.0 / len } else { 1.0 / len };
     Quaternion {
-        x: q.x * k,
-        y: q.y * k,
-        z: q.z * k,
-        w: q.w * k,
+        x: x * k,
+        y: y * k,
+        z: z * k,
+        w: w * k,
     }
 }
 
