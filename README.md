@@ -31,8 +31,13 @@
 | `normal` | 實際使用的單位法向量（正規化＋`normal_facing` 之後） |
 
 - 輸出順序與輸入相同。
-- 全有或全無：任一項失敗 → 整個請求回報 FAILED，**不送任何訊息**（不輸出部分結果）。核心 `compute_pose_array` 回傳第一個失敗項的 `ItemError`（`index`、`prompt_name`、`instance_id`、`error`）。
-- 空輸入（沒有任何物體）→ 輸出空的 `ObjectPoseArray`，不算失敗。
+- 跳過失敗項：某項失敗只跳過該項，其他項照樣輸出（盡量輸出能算的部分，D38）。
+  - 被跳過的項目（`prompt_name`、`instance_id`）列在 StepStatus 的 `detail`；`detail` 的格式由外層決定。
+  - 只有**全部項目都失敗**，或**沒有任何項目**（空輸入）時，整個請求才回報 FAILED、不送訊息。
+  - 核心 `compute_pose_array` 回傳 `Result<PoseArrayOutput, ArrayError>`：
+    - `Ok(PoseArrayOutput { poses, skipped })`：`poses` 為成功項（依輸入順序，各項等於該項的 `compute_pose` 結果）；`skipped` 為失敗項的 `SkippedItem`（`index`、`prompt_name`、`instance_id`、`error`，依輸入順序），可為空。
+    - `Err(ArrayError::NoItems)`：空輸入。
+    - `Err(ArrayError::AllFailed { skipped })`：全部失敗，`skipped` 含所有項目。
 
 ## 參數
 
@@ -69,7 +74,7 @@
 
 ## 失敗
 
-以下情況回報 FAILED（核心 `compute_pose` 回傳 `PoseError`；外層的回報方式依 pipeline_scheduler#2）。請求中任一項失敗即整個請求 FAILED、不送訊息（見〈輸入輸出〉）。單項的檢查順序如下：
+以下情況該項失敗（核心 `compute_pose` 回傳 `PoseError`；外層的回報方式依 pipeline_scheduler#2）。請求中失敗的項目會被跳過，只有全部項目失敗或沒有項目時整個請求才 FAILED（見〈輸入輸出〉）。單項的檢查順序如下：
 
 | 情況 | `PoseError` |
 |---|---|
@@ -77,7 +82,7 @@
 | 法向量退化：任一分量非有限（NaN/inf），或長度 < 1e-9（長度依〈計算步驟〉1 計算；分量極大時長度可能是 inf，視為夠長、不算退化） | `DegenerateNormal` |
 | 中心點任一分量非有限 | `NonFiniteCentroid` |
 
-上游平面未計算時，`ObjectGeometry.plane` 各欄位皆為 NaN，落在「法向量退化」→ `DegenerateNormal` → 整個請求 FAILED。
+上游平面未計算時，`ObjectGeometry.plane` 各欄位皆為 NaN，落在「法向量退化」→ `DegenerateNormal` → 該項被跳過（若所有項目皆如此則整個請求 FAILED）。
 
 ## 開發
 
