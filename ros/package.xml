@@ -7,7 +7,7 @@
   <maintainer email="noreply@example.com">ros_node-rs</maintainer>
   <license>Apache-2.0</license>
 
-  <depend>std_msgs</depend>
+  <depend>vision_interfaces</depend>
 
   <exec_depend>ros2launch</exec_depend>
 

@@ -376,6 +376,37 @@ ENV CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS="fallback"
 # consumer decides how its container starts.
 ENTRYPOINT []
 
+############################## interfaces ##############################
+# object_pose: the ROS interface packages the node builds against, pinned
+# in interfaces.repos (vcstool) and built from source with colcon into
+# /opt/interfaces_ws/install; rosidl_generator_rs (rust-base) generates
+# their Rust bindings. devel copies the install tree; source
+# /opt/interfaces_ws/install/setup.bash after /opt/ros/<distro>/setup.bash.
+FROM rust-base AS interfaces
+
+ARG DEBIAN_FRONTEND=noninteractive
+
+# hadolint tracks SHELL per stage (see rust-base).
+SHELL ["/bin/bash", "-x", "-euo", "pipefail", "-c"]
+
+RUN /usr/local/libexec/base/apt-retry.sh 4 15 -- apt-get install -y --no-install-recommends \
+        git \
+        python3-vcstool \
+        && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /opt/interfaces_ws
+COPY interfaces.repos /opt/interfaces_ws/interfaces.repos
+# ROS's setup.bash dereferences unbound variables: no -u while sourcing.
+RUN mkdir -p src && \
+    vcs import --input interfaces.repos src && \
+    set +u && \
+    source "/opt/ros/${ROS_DISTRO}/setup.bash" && \
+    set -u && \
+    colcon build --install-base install --event-handlers console_direct+ && \
+    rm -rf build log src
+
 ############################## devel-base ##############################
 FROM rust-base AS devel-base
 
@@ -493,6 +524,9 @@ COPY --chown="${USER}":"${GROUP}" --chmod=0755 .base/dist/config "${CONFIG_DIR}"
 # Layer 2: <repo>/config/ overrides (per-repo, survives subtree
 # pull). Files here overlay matching paths from layer 1.
 COPY --chown="${USER}":"${GROUP}" --chmod=0755 "${CONFIG_SRC}" "${CONFIG_DIR}"
+
+# object_pose: the interface packages (see the interfaces stage).
+COPY --from=interfaces /opt/interfaces_ws/install /opt/interfaces_ws/install
 
 # ros_node-rs: pre-fetch the Cargo workspace's crates into ${CARGO_HOME}
 # so `just test` can run cargo offline (CARGO_NET_OFFLINE). Manifests and

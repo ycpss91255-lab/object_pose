@@ -13,6 +13,11 @@ if [[ -f "/opt/ros/${ROS_DISTRO:-humble}/setup.bash" ]]; then
   # shellcheck disable=SC1090
   source "/opt/ros/${ROS_DISTRO:-humble}/setup.bash"
 fi
+# Interface packages pinned in interfaces.repos (Dockerfile stage interfaces).
+if [[ -f /opt/interfaces_ws/install/setup.bash ]]; then
+  # shellcheck disable=SC1091
+  source /opt/interfaces_ws/install/setup.bash
+fi
 
 # Writable copy of the repo's Cargo workspace (the mount is read-only and
 # cargo may want to write Cargo.lock). Copied once per container run.
