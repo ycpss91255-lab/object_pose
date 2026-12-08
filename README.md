@@ -64,7 +64,6 @@
 ## 開發
 
 ```sh
-source ~/vision_ws/env.sh
 just test   # 在 Docker（`Dockerfile.dev`：rust:1-bookworm＋rustfmt＋clippy）內跑核心單元測試，不需 ROS
 just lint   # fmt + clippy
 ```
