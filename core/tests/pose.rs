@@ -593,3 +593,31 @@ fn huge_finite_normal_toward_camera_is_not_flipped() {
     );
     assert_vec(rotate(&p.orientation, Z), (S, S, S));
 }
+
+// ---------------------------------------------------------------- round 3: underflow in quaternion normalisation
+// n = (1e-170,0,-1): |n|² = 1 + 1e-340 = 1 in f64, so n is unchanged and z = -1 exactly, n != -Z.
+// Shortest arc +Z -> n: Z×n = (-ny, nx, 0) = (0, 1e-170, 0), w = 1 + Z·n = 1 - 1 = 0,
+//   so the unnormalised quaternion is (0, 1e-170, 0, 0).
+// Its squared length is (1e-170)² = 1e-340, below the smallest f64 subnormal (~4.9e-324),
+// so a naive sqrt(x²+y²+z²+w²) underflows to 0 and dividing by it gives NaN.
+// Correct result (scale-invariant direction): (0, 1, 0, 0) = 180° about +Y
+// (w = 0, either sign accepted). Rotating +Z gives (0,0,-1) up to ~1e-170.
+#[test]
+fn shortest_arc_tiny_tilt_from_minus_z_does_not_underflow_to_nan() {
+    let g = geom(v(0.0, 0.0, 1.0), v(1e-170, 0.0, -1.0), 100);
+    let p = pose_of(
+        &g,
+        &cfg(OrientationMethod::ShortestArc, NormalFacing::AsGiven),
+    );
+    let q = &p.orientation;
+    assert!(
+        q.x.is_finite() && q.y.is_finite() && q.z.is_finite() && q.w.is_finite(),
+        "quaternion has non-finite component: ({}, {}, {}, {})",
+        q.x,
+        q.y,
+        q.z,
+        q.w
+    );
+    assert_quat(q, (0.0, 1.0, 0.0, 0.0));
+    assert_vec(rotate(q, Z), (0.0, 0.0, -1.0));
+}
