@@ -151,19 +151,19 @@ schema_check() {
 
 # --- parameter layers ----------------------------------------------------------
 
-@test "launch with deploy_param_file: the deployment file's prefix wins over the repo file" {
+@test "launch with deploy_param_file: the deployment file's orientation.normal_facing wins over the repo file" {
   local deploy="${BATS_TEST_TMPDIR}/deploy.param.yaml"
-  # Only the prefix: every other parameter must still come from the repo file.
+  # Only normal_facing: every other parameter must still come from the repo file.
   cat >"${deploy}" <<'YAML'
 /**:
   ros__parameters:
-    processing:
-      prefix: "deploy: "
+    orientation:
+      normal_facing: away_from_camera
 YAML
   start_launch "${DEPLOY_ARG}:=${deploy}"
-  roundtrip hello
-  echo "received=[${RECEIVED}]"
-  [ "${RECEIVED}" = "deploy: hello" ]
+  exchange mixed
+  # repo file: toward_camera -> (0, 0, -1); deployment file: away -> (0, 0, 1)
+  check_received 'assert close(poses[0]["normal"], [0.0, 0.0, 1.0]), poses[0]["normal"]'
 }
 
 @test "launch with deploy_param_file: the deployment file overrides a QoS parameter" {
@@ -187,14 +187,13 @@ YAML
   cat >"${deploy}" <<'YAML'
 /**:
   ros__parameters:
-    processing:
-      prefix: "deploy: "
+    orientation:
+      normal_facing: away_from_camera
 YAML
   start_run --params-file "$(repo_params)" --params-file "${deploy}" \
-    -p processing.prefix:=cli
-  roundtrip hello
-  echo "received=[${RECEIVED}]"
-  [ "${RECEIVED}" = "clihello" ]
+    -p orientation.normal_facing:=toward_camera
+  exchange mixed
+  check_received 'assert close(poses[0]["normal"], [0.0, 0.0, -1.0]), poses[0]["normal"]'
 }
 
 # --- QoS: param file and schema -------------------------------------------------

@@ -102,17 +102,6 @@ repo_params() {
   echo "${f}"
 }
 
-# The processing.prefix value written in a param file.
-prefix_in() {
-  python3 -c '
-import sys, yaml
-p = yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"]["processing"]["prefix"]
-if not isinstance(p, str):
-    sys.exit("processing.prefix is not a string: %r" % (p,))
-print(p)
-' "$1"
-}
-
 # start_node <cmd...>: run cmd under timeout (its own process group), in
 # the background.
 start_node() {
@@ -185,27 +174,61 @@ wait_for_endpoints() {
   return 1
 }
 
-# roundtrip <text>: publish std_msgs/String <text> on the input until one
-# message arrives on the output; prints the received data.
-roundtrip() {
-  local text="$1" got="${BATS_TEST_TMPDIR}/echo.out"
+# Topic driver: test/bats/unit/pose_probe.py (rclpy; cases mixed, good,
+# tilted, all_bad, empty -- see its docstring).
+PROBE="${BATS_TEST_DIRNAME}/pose_probe.py"
+
+# exchange <case>: publish the case's ObjectGeometryArray on the input
+# every 0.5 s until one ObjectPoseArray arrives on the output (~30 s); sets
+# RECEIVED to that message as JSON.
+exchange() {
+  local out rc=0
   wait_for_endpoints || return 1
-  timeout --kill-after=5 30 ros2 topic echo --no-daemon --once --field data "${OUT_TOPIC}" std_msgs/msg/String \
-    >"${got}" 2>&1 &
-  local echo_pid=$!
-  timeout --signal=INT --kill-after=5 40 ros2 topic pub -r 2 "${IN_TOPIC}" std_msgs/msg/String \
-    "{data: '${text}'}" >/dev/null 2>&1 3>&- &
-  PUB_PID=$!
-  local rc=0
-  wait "${echo_pid}" || rc=$?
-  kill -INT "${PUB_PID}" 2>/dev/null || true
-  if [[ "${rc}" -ne 0 ]]; then
-    echo "no message on ${OUT_TOPIC} (echo exit ${rc}):"
-    cat "${got}"
+  out="$(timeout --signal=INT --kill-after=5 60 python3 "${PROBE}" \
+    "${IN_TOPIC}" "${OUT_TOPIC}" "$1" 0 30 2>"${BATS_TEST_TMPDIR}/probe.err")" || rc=$?
+  RECEIVED="$(head -n 1 <<<"${out}")"
+  if [[ "${rc}" -ne 0 || -z "${RECEIVED}" ]]; then
+    echo "no ObjectPoseArray on ${OUT_TOPIC} for case $1 (probe exit ${rc}):"
+    cat "${BATS_TEST_TMPDIR}/probe.err"
     dump_node_log
     return 1
   fi
-  # `--field data` prints the value, then a `---` separator. Read by the specs.
-  # shellcheck disable=SC2034
-  RECEIVED="$(sed '/^---$/d' "${got}")"
+  echo "received: ${RECEIVED}"
+}
+
+# send_case <case> <count> [<listen s>]: publish the case <count> times at
+# 10 Hz, listen <listen s> (default 3) more; sets RECEIVED_ALL to every
+# ObjectPoseArray received (one JSON per line, empty if none) and
+# RECEIVED_COUNT to their number.
+send_case() {
+  local rc=0
+  wait_for_endpoints || return 1
+  RECEIVED_ALL="$(timeout --signal=INT --kill-after=5 60 python3 "${PROBE}" \
+    "${IN_TOPIC}" "${OUT_TOPIC}" "$1" "$2" "${3:-3}" 2>"${BATS_TEST_TMPDIR}/probe.err")" || rc=$?
+  if [[ "${rc}" -ne 0 ]]; then
+    echo "pose_probe failed (exit ${rc}):"
+    cat "${BATS_TEST_TMPDIR}/probe.err"
+    dump_node_log
+    return 1
+  fi
+  RECEIVED_COUNT="$(grep -c . <<<"${RECEIVED_ALL}" || true)"
+  echo "case $1 x$2: ${RECEIVED_COUNT} ObjectPoseArray received"
+}
+
+# check_received <python>: run the Python statements with `m` = RECEIVED
+# (dict), `poses` = m["poses"], `close(a, b)` (element-wise, 1e-6) and
+# `rot_z(q)` (+Z rotated by quaternion q = [x, y, z, w]); fails on an
+# AssertionError and prints it.
+check_received() {
+  python3 -c '
+import json, math, sys
+m = json.loads(sys.argv[1])
+poses = m["poses"]
+def close(a, b, tol=1e-6):
+    return len(a) == len(b) and all(abs(x - y) <= tol for x, y in zip(a, b))
+def rot_z(q):
+    x, y, z, w = q
+    return [2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)]
+exec(sys.argv[2])
+' "${RECEIVED}" "$1"
 }

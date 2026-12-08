@@ -88,23 +88,103 @@ sys.exit("no package node_ros")
   [ "${PUBS}" = "${OUT_TOPIC}" ]
 }
 
-@test "ros2 launch: output is the input with the repo param file's prefix" {
-  local prefix
-  prefix="$(prefix_in "${RS_SRC}/config/object_pose.param.yaml")"
-  [ -n "${prefix}" ] || { echo "repo param file has an empty processing.prefix"; false; }
+@test "input is vision_interfaces/msg/ObjectGeometryArray, output vision_interfaces/msg/ObjectPoseArray" {
   start_launch
-  roundtrip hello
-  echo "prefix=[${prefix}] received=[${RECEIVED}]"
-  [ "${RECEIVED}" = "${prefix}hello" ]
+  wait_for_endpoints
+  local tin tout
+  tin="$(ros2 topic type --no-daemon "${IN_TOPIC}" 2>&1)"
+  tout="$(ros2 topic type --no-daemon "${OUT_TOPIC}" 2>&1)"
+  echo "${IN_TOPIC}: [${tin}] ${OUT_TOPIC}: [${tout}]"
+  [ "${tin}" = vision_interfaces/msg/ObjectGeometryArray ]
+  [ "${tout}" = vision_interfaces/msg/ObjectPoseArray ]
 }
 
-@test "ros2 run with -p processing.prefix:=X overrides the param file" {
-  local params
-  params="$(repo_params)"
-  start_run --params-file "${params}" -p processing.prefix:=X
-  roundtrip hello
-  echo "received=[${RECEIVED}]"
-  [ "${RECEIVED}" = "Xhello" ]
+# --- processing (test/bats/unit/pose_probe.py cases) ---------------------------
+
+@test "ros2 launch: a good and a NaN-plane item give one ObjectPoseArray with the same header and only the good item" {
+  start_launch
+  exchange mixed
+  check_received '
+h = m["header"]
+assert (h["request_id"], h["sec"], h["nanosec"], h["frame_id"]) == ("req-1", 12, 34, "camera"), h
+assert len(poses) == 1, "want only cup#7, got %r" % [(p["prompt_name"], p["instance_id"]) for p in poses]
+p = poses[0]
+assert (p["prompt_name"], p["instance_id"]) == ("cup", 7), p
+'
+}
+
+@test "ros2 launch: pose.position is the centroid, normal faces the camera, +Z rotated by the orientation is the normal" {
+  start_launch
+  exchange mixed
+  check_received '
+p = poses[0]
+assert close(p["position"], [0.1, 0.2, 1.0]), p["position"]
+assert close(p["normal"], [0.0, 0.0, -1.0]), p["normal"]
+q = p["orientation"]
+assert abs(math.sqrt(sum(c * c for c in q)) - 1) < 1e-6, "not unit: %r" % q
+assert q[3] >= 0, "w < 0: %r" % q
+assert close(rot_z(q), p["normal"]), "rot_z(q) = %r" % rot_z(q)
+# normal_reference_x with n = -Z: x axis +X, y = z cross x = -Y -> 180 deg about X.
+assert close(q, [1.0, 0.0, 0.0, 0.0]), q
+'
+}
+
+@test "repo param file (normal_reference_x): a tilted plane's orientation is not the shortest arc" {
+  start_run --params-file "$(repo_params)"
+  exchange tilted
+  check_received '
+p = poses[0]
+assert close(p["normal"], [0.6, 0.0, -0.8]), p["normal"]
+assert close(rot_z(p["orientation"]), p["normal"]), rot_z(p["orientation"])
+s = 1 / math.sqrt(10)
+assert not close(p["orientation"], [0.0, 3 * s, 0.0, s], 1e-3), p["orientation"]
+'
+}
+
+@test "ros2 run with -p orientation.method:=shortest_arc: a tilted plane gets the shortest-arc orientation" {
+  start_run --params-file "$(repo_params)" -p orientation.method:=shortest_arc
+  exchange tilted
+  check_received '
+p = poses[0]
+s = 1 / math.sqrt(10)
+# q = normalise(+Z x n, 1 + n_z) = normalise(0, 0.6, 0, 0.2)
+assert close(p["orientation"], [0.0, 3 * s, 0.0, s]), p["orientation"]
+assert close(p["normal"], [0.6, 0.0, -0.8]), p["normal"]
+'
+}
+
+@test "ros2 run with -p orientation.normal_facing:=away_from_camera flips the normal" {
+  start_run --params-file "$(repo_params)" -p orientation.normal_facing:=away_from_camera
+  exchange mixed
+  check_received '
+p = poses[0]
+assert close(p["normal"], [0.0, 0.0, 1.0]), p["normal"]
+assert close(rot_z(p["orientation"]), [0.0, 0.0, 1.0]), rot_z(p["orientation"])
+'
+}
+
+@test "every item failing (NaN planes): nothing is published" {
+  start_run --params-file "$(repo_params)"
+  send_case all_bad 3
+  [ "${RECEIVED_COUNT}" -eq 0 ] || { echo "${RECEIVED_ALL}"; false; }
+}
+
+@test "an empty ObjectGeometryArray: nothing is published" {
+  start_run --params-file "$(repo_params)"
+  send_case empty 3
+  [ "${RECEIVED_COUNT}" -eq 0 ] || { echo "${RECEIVED_ALL}"; false; }
+}
+
+@test "-p min_points:=100 (more than any item has): nothing is published" {
+  start_run --params-file "$(repo_params)" -p min_points:=100
+  send_case mixed 3
+  [ "${RECEIVED_COUNT}" -eq 0 ] || { echo "${RECEIVED_ALL}"; false; }
+}
+
+@test "control: the same sends of a good input publish one ObjectPoseArray each" {
+  start_run --params-file "$(repo_params)"
+  send_case good 3
+  [ "${RECEIVED_COUNT}" -eq 3 ]
 }
 
 @test "ros2 run without a param file: exits non-zero and logs a missing parameter" {
