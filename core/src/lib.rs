@@ -179,7 +179,7 @@ fn unit_normal(n: Vec3) -> Option<Vec3> {
     if !is_finite(n) {
         return None;
     }
-    let m = n.x.abs().max(n.y.abs()).max(n.z.abs());
+    let m = max_abs(&[n.x, n.y, n.z]);
     if m == 0.0 {
         return None;
     }
@@ -288,7 +288,7 @@ fn matrix_to_quaternion(r: [[f64; 3]; 3]) -> Quaternion {
 /// Divides by the largest absolute component first so squaring cannot
 /// underflow to 0 or overflow to inf. Caller guarantees `q` is not all zero.
 fn canonical(q: Quaternion) -> Quaternion {
-    let m = q.x.abs().max(q.y.abs()).max(q.z.abs()).max(q.w.abs());
+    let m = max_abs(&[q.x, q.y, q.z, q.w]);
     let (x, y, z, w) = (q.x / m, q.y / m, q.z / m, q.w / m);
     let len = (x * x + y * y + z * z + w * w).sqrt();
     let k = if w < 0.0 { -1.0 / len } else { 1.0 / len };
@@ -298,6 +298,12 @@ fn canonical(q: Quaternion) -> Quaternion {
         z: z * k,
         w: w * k,
     }
+}
+
+/// Largest absolute component; dividing by it before squaring keeps sums of
+/// squares away from underflow (to 0) and overflow (to inf).
+fn max_abs(c: &[f64]) -> f64 {
+    c.iter().fold(0.0, |m: f64, v| m.max(v.abs()))
 }
 
 fn is_finite(v: Vec3) -> bool {
