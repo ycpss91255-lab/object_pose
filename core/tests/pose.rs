@@ -479,3 +479,117 @@ fn normal_facing_from_str() {
     assert!("unknown".parse::<NormalFacing>().is_err());
     assert!("".parse::<NormalFacing>().is_err());
 }
+
+// ---------------------------------------------------------------- round 2: near -Z normals
+// Regression for the review finding: an exact `n.z == -1` special case is missed when
+// normalisation leaves z a hair above -1.
+
+// n = (0,0,-49): normalising via n * (1/49) gives z = -0.9999999999999999 (not exactly -1).
+// Mathematically n = -Z, so shortest_arc must still be 180° about +X = (1,0,0,0)
+// (w = 0, either sign accepted by the helper), and rotating +Z must give -Z.
+#[test]
+fn shortest_arc_near_minus_z_after_normalisation() {
+    let g = geom(v(0.0, 0.0, 1.0), v(0.0, 0.0, -49.0), 100);
+    let p = pose_of(
+        &g,
+        &cfg(OrientationMethod::ShortestArc, NormalFacing::AsGiven),
+    );
+    assert_quat(&p.orientation, ROT_X_180);
+    assert_vec(rotate(&p.orientation, Z), (0.0, 0.0, -1.0));
+}
+
+// n = (1e-20,0,-1): |n| = 1 in f64, so n stays (1e-20,0,-1) — z is exactly -1 but n != -Z.
+// The true shortest arc is ~180° about Z×n = (0,1e-20,0) ∝ +Y:
+//   q = (0, 1e-20, 0, 1 + z) / |…|  ->  (0, 1, 0, ~5e-21) ≈ (0,1,0,0) within 1e-9.
+// Rotating +Z by 180° about +Y gives (0,0,-1).
+#[test]
+fn shortest_arc_almost_minus_z_tilted_toward_x() {
+    let g = geom(v(0.0, 0.0, 1.0), v(1e-20, 0.0, -1.0), 100);
+    let p = pose_of(
+        &g,
+        &cfg(OrientationMethod::ShortestArc, NormalFacing::AsGiven),
+    );
+    assert_quat(&p.orientation, (0.0, 1.0, 0.0, 0.0));
+    assert_vec(rotate(&p.orientation, Z), (0.0, 0.0, -1.0));
+}
+
+// normal_reference_x with n = (0,0,-49) -> n = -Z (up to rounding); z axis must map to -Z.
+// (Regression guard; may already pass.)
+#[test]
+fn normal_reference_x_near_minus_z_after_normalisation() {
+    let g = geom(v(0.0, 0.0, 1.0), v(0.0, 0.0, -49.0), 100);
+    let p = pose_of(
+        &g,
+        &cfg(OrientationMethod::NormalReferenceX, NormalFacing::AsGiven),
+    );
+    assert_vec(rotate(&p.orientation, Z), (0.0, 0.0, -1.0));
+}
+
+// ---------------------------------------------------------------- round 2: huge finite normals
+// n = (1e200,1e200,1e200) is finite and non-zero; naive |n| = sqrt(3e400) overflows to inf.
+// It must not be DegenerateNormal and must give the same result as n = (1,1,1)/√3.
+// c = (0,0,-1): n·c < 0, and as_given is used anyway, so no flip.
+
+fn huge_normal() -> Geometry {
+    geom(v(0.0, 0.0, -1.0), v(1e200, 1e200, 1e200), 100)
+}
+
+// shortest_arc to n = (s,s,s), s = 1/√3: Z×n = (-s, s, 0), 1+Z·n = 1+s, |·|² = 2+2s
+//   q = (-s, s, 0, 1+s)/√(2+2s) = (-0.32505758.., 0.32505758.., 0, 0.88807383..)
+#[test]
+fn shortest_arc_huge_finite_normal() {
+    let p = pose_of(
+        &huge_normal(),
+        &cfg(OrientationMethod::ShortestArc, NormalFacing::AsGiven),
+    );
+    assert_quat(
+        &p.orientation,
+        (
+            -0.325_057_583_671_868_2,
+            0.325_057_583_671_868_2,
+            0.0,
+            0.888_073_833_977_115_3,
+        ),
+    );
+    assert_vec(rotate(&p.orientation, Z), (S, S, S));
+}
+
+// normal_reference_x, n = z = (1,1,1)/√3:
+//   x = X - (X·n)n = (1,0,0) - (1/3)(1,1,1) = (2,-1,-1)/3 -> (2,-1,-1)/√6
+//   y = z × x = (1,1,1)×(2,-1,-1)/√18 = (0,3,-3)/√18 = (0,1,-1)/√2
+//   R = [ 2/√6   0     1/√3 ]
+//       [-1/√6   1/√2  1/√3 ]
+//       [-1/√6  -1/√2  1/√3 ]
+//   tr = 2/√6 + 1/√2 + 1/√3 ≈ 2.10096, w = √(1+tr)/2 ≈ 0.88047624
+//   x = (R21-R12)/4w = (-1/√2-1/√3)/4w ≈ -0.36470520
+//   y = (R02-R20)/4w = ( 1/√3+1/√6)/4w ≈  0.27984814
+//   z = (R10-R01)/4w = (-1/√6-0   )/4w ≈ -0.11591690
+#[test]
+fn normal_reference_x_huge_finite_normal() {
+    let p = pose_of(
+        &huge_normal(),
+        &cfg(OrientationMethod::NormalReferenceX, NormalFacing::AsGiven),
+    );
+    assert_quat(
+        &p.orientation,
+        (
+            -0.364_705_199_631_000_84,
+            0.279_848_142_333_121_33,
+            -0.115_916_895_959_295_15,
+            0.880_476_239_217_149_3,
+        ),
+    );
+    let r6 = 6f64.sqrt();
+    assert_vec(rotate(&p.orientation, Z), (S, S, S));
+    assert_vec(rotate(&p.orientation, X), (2.0 / r6, -1.0 / r6, -1.0 / r6));
+}
+
+// Same huge normal with toward_camera: n·c = -1e200 < 0 -> no flip -> same as as_given.
+#[test]
+fn huge_finite_normal_toward_camera_is_not_flipped() {
+    let p = pose_of(
+        &huge_normal(),
+        &cfg(OrientationMethod::ShortestArc, NormalFacing::TowardCamera),
+    );
+    assert_vec(rotate(&p.orientation, Z), (S, S, S));
+}
