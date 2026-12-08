@@ -110,6 +110,19 @@ no_warn_failure() {
   wait_for_warn || no_warn_failure "an all-failing request"
 }
 
+@test "every item failing: the WARN names each item's prompt_name and instance_id" {
+  start_rosout
+  start_run --params-file "$(repo_params)"
+  send_case all_bad 1
+  wait_for_warn || no_warn_failure "an all-failing request"
+  local w
+  w="$(rosout_records "${ROS_WARN}" | awk -v l="${ROS_WARN}" '$1 == l')"
+  echo "WARN records: ${w}"
+  # pose_probe.py all_bad: box#8 and bag#9, both with a NaN plane.
+  grep -F box <<<"${w}" | grep -qw 8 || { echo "WARN does not name box / 8"; false; }
+  grep -F bag <<<"${w}" | grep -qw 9 || { echo "WARN does not name bag / 9"; false; }
+}
+
 @test "an empty ObjectGeometryArray: nothing published, and /rosout gets a WARN from object_pose" {
   start_rosout
   start_run --params-file "$(repo_params)"
