@@ -1,8 +1,11 @@
 [package]
-name = "object_pose_core"
-version = "0.1.0"
-edition = "2021"
-license = "Apache-2.0"
-description = "Pure-Rust core of object_pose: object pose from centroid + plane normal in the camera frame (no ROS, D9)."
+name = "node_core"
+description = "Node logic in pure Rust: no ROS dependency, testable without a ROS environment."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
 
 [dependencies]
+log.workspace = true
