@@ -6,7 +6,7 @@
 #     initialisation (parameters, endpoints, core) is done it writes the
 #     ready file with its PID; on a normal exit it deletes it.
 #   - Ready file: <dir>/<node full name without the leading /, other /
-#     replaced by .>, e.g. /t/ros_node -> t.ros_node. Content: the PID
+#     replaced by .>, e.g. /t/object_pose -> t.object_pose. Content: the PID
 #     and the process start time (field 22 of /proc/<pid>/stat), separated
 #     by a space, e.g. "1234 567890" (a reused PID must not look ready). <dir> is
 #     $ROS_NODE_READY_DIR, or /tmp/ros_node_ready when unset (a runtime
@@ -19,7 +19,7 @@
 #
 # Every command runs under a timeout. Node helpers: node_helper.bash.
 
-READY_NAME=t.ros_node
+READY_NAME=t.object_pose
 
 setup_file() {
   load test_helper
@@ -68,12 +68,12 @@ start_sleep() {
   SLEEP_PID=$!
 }
 
-# PID of the running ros_node process (not ros2 run / ros2 launch).
+# PID of the running object_pose process (not ros2 run / ros2 launch).
 node_proc_pid() {
-  pgrep -f -- '/lib/node_ros/ros_node( |$)' | head -n 1
+  pgrep -f -- '/lib/node_ros/object_pose( |$)' | head -n 1
 }
 
-# wait_ready: poll node_ready /t/ros_node until it returns 0 (~30 s).
+# wait_ready: poll node_ready /t/object_pose until it returns 0 (~30 s).
 wait_ready() {
   for _ in $(seq 1 30); do
     if ! alive "${NODE_PID}"; then
@@ -81,10 +81,10 @@ wait_ready() {
       dump_node_log
       return 1
     fi
-    timeout --kill-after=5 10 "${READY_BIN}" /t/ros_node >/dev/null 2>&1 && return 0
+    timeout --kill-after=5 10 "${READY_BIN}" /t/object_pose >/dev/null 2>&1 && return 0
     sleep 1
   done
-  echo "node_ready /t/ros_node did not return 0 within 30 s"
+  echo "node_ready /t/object_pose did not return 0 within 30 s"
   ls -la "${ROS_NODE_READY_DIR}"
   dump_node_log
   return 1
@@ -109,19 +109,17 @@ wait_gone() {
   return 1
 }
 
-# A param file without processing.prefix (initialisation fails when the
-# node declares it). A parent map left empty is removed too: rcl's YAML
+# A param file without min_points (initialisation fails when the node
+# declares it). Top-level key, so no parent map is left empty (rcl's YAML
 # parser rejects an empty map, which would fail argument parsing before
-# the node is created.
+# the node is created).
 partial_params() {
   local out="${BATS_TEST_TMPDIR}/partial.param.yaml"
   python3 -c '
 import sys, yaml
 d = yaml.safe_load(open(sys.argv[1]))
 params = d["/**"]["ros__parameters"]
-del params["processing"]["prefix"]
-if not params["processing"]:
-    del params["processing"]
+del params["min_points"]
 yaml.safe_dump(d, open(sys.argv[2], "w"))
 ' "$(repo_params)" "${out}"
   echo "${out}"
@@ -138,9 +136,9 @@ yaml.safe_dump(d, open(sys.argv[2], "w"))
   grep -qiE 'usage|用法' <<<"${output}"
 }
 
-@test "node not started: node_ready /t/ros_node is non-zero" {
+@test "node not started: node_ready /t/object_pose is non-zero" {
   require_ready_bin
-  ready_check /t/ros_node
+  ready_check /t/object_pose
   [ "${status}" -ne 0 ]
   [ "${status}" -ne 124 ] && [ "${status}" -ne 137 ] || { echo "node_ready timed out"; false; }
 }
@@ -154,11 +152,11 @@ yaml.safe_dump(d, open(sys.argv[2], "w"))
   [ -n "${pid}" ]
   start="$(proc_starttime "${pid}")"
   content="$(cat "${READY_FILE}")"
-  echo "ready file ${READY_FILE}: [${content}] ros_node: pid [${pid}] starttime [${start}]"
+  echo "ready file ${READY_FILE}: [${content}] object_pose: pid [${pid}] starttime [${start}]"
   [ "$(xargs <<<"${content}")" = "${pid} ${start}" ]
   # Also through ros2 run, as the healthcheck docs show it.
-  run timeout --signal=INT --kill-after=5 20 ros2 run node_ros node_ready /t/ros_node
-  echo "ros2 run node_ros node_ready /t/ros_node: exit=${status} ${output}"
+  run timeout --signal=INT --kill-after=5 20 ros2 run node_ros node_ready /t/object_pose
+  echo "ros2 run node_ros node_ready /t/object_pose: exit=${status} ${output}"
   [ "${status}" -eq 0 ]
 }
 
@@ -173,10 +171,10 @@ yaml.safe_dump(d, open(sys.argv[2], "w"))
   wait_gone "${NODE_PID}" || { dump_node_log; false; }
   dump_node_log
   # The node got as far as declaring parameters (not an argument parse error).
-  grep -qF 'processing.prefix' "${NODE_LOG}" || { echo "log does not name processing.prefix"; false; }
+  grep -qF 'min_points' "${NODE_LOG}" || { echo "log does not name min_points"; false; }
   [ ! -e "${READY_FILE}" ] || { echo "stale ready file still there: $(cat "${READY_FILE}")"; false; }
   require_ready_bin
-  ready_check /t/ros_node
+  ready_check /t/object_pose
   [ "${status}" -ne 0 ]
 }
 
@@ -187,7 +185,7 @@ yaml.safe_dump(d, open(sys.argv[2], "w"))
   start="$(proc_starttime "${SLEEP_PID}")"
   echo "${SLEEP_PID} $((start + 1))" >"${READY_FILE}"
   echo "ready file: [$(cat "${READY_FILE}")] (real start time ${start})"
-  ready_check /t/ros_node
+  ready_check /t/object_pose
   [ "${status}" -ne 0 ]
   [ "${status}" -ne 124 ] && [ "${status}" -ne 137 ] || { echo "node_ready timed out"; false; }
 }
@@ -197,7 +195,7 @@ yaml.safe_dump(d, open(sys.argv[2], "w"))
   start_sleep
   echo "${SLEEP_PID} $(proc_starttime "${SLEEP_PID}")" >"${READY_FILE}"
   echo "ready file: [$(cat "${READY_FILE}")]"
-  ready_check /t/ros_node
+  ready_check /t/object_pose
   [ "${status}" -eq 0 ]
 }
 
@@ -205,7 +203,7 @@ yaml.safe_dump(d, open(sys.argv[2], "w"))
   require_ready_bin
   start_sleep
   echo "${SLEEP_PID}" >"${READY_FILE}"
-  ready_check /t/ros_node
+  ready_check /t/object_pose
   [ "${status}" -ne 0 ]
   [ "${status}" -ne 124 ] && [ "${status}" -ne 137 ] || { echo "node_ready timed out"; false; }
 }
@@ -233,12 +231,12 @@ yaml.safe_dump(d, open(sys.argv[2], "w"))
   kill -KILL "${pid}"
   wait_gone "${pid}"
   [ -e "${READY_FILE}" ] || { echo "ready file gone after SIGKILL (nothing could delete it)"; false; }
-  ready_check /t/ros_node
+  ready_check /t/object_pose
   [ "${status}" -ne 0 ]
   [ "${status}" -ne 124 ] && [ "${status}" -ne 137 ] || { echo "node_ready timed out"; false; }
 }
 
-@test "ROS_NODE_READY_DIR unset: the ready file is /tmp/ros_node_ready/t.ros_node" {
+@test "ROS_NODE_READY_DIR unset: the ready file is /tmp/ros_node_ready/t.object_pose" {
   require_ready_bin
   unset ROS_NODE_READY_DIR
   rm -f "/tmp/ros_node_ready/${READY_NAME}"

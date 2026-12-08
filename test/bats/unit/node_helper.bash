@@ -1,4 +1,4 @@
-# Shared helpers for the specs that run the example node ros_node
+# Shared helpers for the specs that run the node object_pose
 # (06_example_node, 07_param_layers_qos). Load after test_helper.
 #
 # The repo is colcon-built once per container run from its own writable
@@ -10,9 +10,9 @@
 # Each node test runs on its own ROS_DOMAIN_ID (localhost only), under a
 # timeout; node_teardown stops the node (and the launch process).
 
-NODE=/t/ros_node
-IN_TOPIC=/t/ros_node/input/data
-OUT_TOPIC=/t/ros_node/output/data
+NODE=/t/object_pose
+IN_TOPIC=/t/object_pose/input/geometry
+OUT_TOPIC=/t/object_pose/output/pose
 NODE_WS="${RS_WS}/node_ws"
 NODE_SRC="${RS_WS}/node_src"
 
@@ -97,7 +97,7 @@ share_dir() {
 # Installed repo param file (fails if missing).
 repo_params() {
   local f
-  f="$(share_dir)/config/ros_node.param.yaml"
+  f="$(share_dir)/config/object_pose.param.yaml"
   [[ -f "${f}" ]] || { echo "not installed: ${f}" >&2; return 1; }
   echo "${f}"
 }
@@ -121,7 +121,7 @@ start_node() {
 }
 
 # start_launch [<name>:=<value>...]: `ros2 launch` the installed
-# ros_node.launch.xml pushed into namespace /t, via a wrapper launch file
+# object_pose.launch.xml pushed into namespace /t, via a wrapper launch file
 # that passes the given launch arguments to the include.
 start_launch() {
   require_build || return 1
@@ -133,7 +133,7 @@ start_launch() {
 <launch>
   <group>
     <push-ros-namespace namespace="t"/>
-    <include file="\$(find-pkg-share node_ros)/launch/ros_node.launch.xml">
+    <include file="\$(find-pkg-share node_ros)/launch/object_pose.launch.xml">
 ${args}    </include>
   </group>
 </launch>
@@ -141,10 +141,10 @@ XML
   start_node ros2 launch "${wrapper}"
 }
 
-# start_run <ros args...>: `ros2 run node_ros ros_node` in namespace /t.
+# start_run <ros args...>: `ros2 run node_ros object_pose` in namespace /t.
 start_run() {
   require_build || return 1
-  start_node ros2 run node_ros ros_node --ros-args -r __ns:=/t "$@"
+  start_node ros2 run node_ros object_pose --ros-args -r __ns:=/t "$@"
 }
 
 # Topics listed under "<section>:" of `ros2 node info`, minus the ones
@@ -162,7 +162,7 @@ dump_node_log() {
   cat "${NODE_LOG}"
 }
 
-# wait_for_endpoints: poll `ros2 node info /t/ros_node` until it shows a
+# wait_for_endpoints: poll `ros2 node info /t/object_pose` until it shows a
 # subscriber and a publisher of its own (~30 s). Sets SUBS / PUBS.
 wait_for_endpoints() {
   local info=""

@@ -1,9 +1,9 @@
 #!/usr/bin/env bats
 # Issue #1, second slice, step 2: parameter layers and QoS of the example
-# node ros_node (doc/node-spec.md, "參數分層" and "QoS").
+# node object_pose (doc/node-spec.md, "參數分層" and "QoS").
 #
 # Parameter layers, later wins: repo param file < deployment param file <
-# ROS param at start (-p). launch/ros_node.launch.xml takes the deployment
+# ROS param at start (-p). launch/object_pose.launch.xml takes the deployment
 # param file as the launch argument DEPLOY_ARG (default empty = none); when
 # given, it is loaded after the repo param file.
 #
@@ -22,6 +22,15 @@
 DEPLOY_ARG=deploy_param_file
 QOS_KEYS=(reliability durability history depth)
 
+# port_of <input|output>: the node's port in that direction (module.toml).
+port_of() {
+  case "$1" in
+    input) echo geometry ;;
+    output) echo pose ;;
+    *) echo "port_of: unknown direction $1" >&2; return 1 ;;
+  esac
+}
+
 setup_file() {
   load test_helper
   load node_helper
@@ -32,8 +41,8 @@ setup() {
   load test_helper
   load node_helper
   node_setup 170
-  REPO_CONFIG="${RS_SRC}/config/ros_node.param.yaml"
-  SCHEMA="${RS_SRC}/schema/ros_node.schema.json"
+  REPO_CONFIG="${RS_SRC}/config/object_pose.param.yaml"
+  SCHEMA="${RS_SRC}/schema/object_pose.schema.json"
   PS="${RS_SRC}/script/lint/param_schema.sh"
 }
 
@@ -89,7 +98,7 @@ flip() {
 }
 
 # endpoint_qos <topic> <PUBLISHER|SUBSCRIPTION>: poll `ros2 topic info -v`
-# until node /t/ros_node shows that endpoint on the topic (~30 s); prints
+# until node /t/object_pose shows that endpoint on the topic (~30 s); prints
 # "<Reliability> <Durability>", e.g. "RELIABLE VOLATILE".
 endpoint_qos() {
   local topic="$1" kind="$2" info="" got=""
@@ -102,7 +111,7 @@ endpoint_qos() {
     info="$(ros2 topic info -v --no-daemon "${topic}" 2>/dev/null)" || true
     got="$(awk -v kind="${kind}" '
       function flush() {
-        if (name == "ros_node" && ns == "/t" && type == kind) print rel, dur
+        if (name == "object_pose" && ns == "/t" && type == kind) print rel, dur
         name = ns = type = rel = dur = ""
       }
       /^Node name:/ { flush(); name = $3 }
@@ -118,7 +127,7 @@ endpoint_qos() {
     fi
     sleep 1
   done
-  echo "timed out waiting for /t/ros_node ${kind} on ${topic}; last info:" >&2
+  echo "timed out waiting for /t/object_pose ${kind} on ${topic}; last info:" >&2
   echo "${info}" >&2
   cat "${NODE_LOG}" >&2
   return 1
@@ -159,14 +168,14 @@ YAML
 
 @test "launch with deploy_param_file: the deployment file overrides a QoS parameter" {
   local deploy="${BATS_TEST_TMPDIR}/deploy.param.yaml" rel dur
-  rel="$(param_get "${REPO_CONFIG}" qos.output.data.reliability)"
-  dur="$(param_get "${REPO_CONFIG}" qos.output.data.durability)"
+  rel="$(param_get "${REPO_CONFIG}" qos.output.pose.reliability)"
+  dur="$(param_get "${REPO_CONFIG}" qos.output.pose.durability)"
   cat >"${deploy}" <<YAML
 /**:
   ros__parameters:
     qos:
       output:
-        data:
+        pose:
           reliability: $(flip "${rel}")
 YAML
   start_launch "${DEPLOY_ARG}:=${deploy}"
@@ -190,25 +199,25 @@ YAML
 
 # --- QoS: param file and schema -------------------------------------------------
 
-@test "repo param file sets qos.{input,output}.data.{reliability,durability,history,depth}" {
+@test "repo param file sets qos.{input.geometry,output.pose}.{reliability,durability,history,depth}" {
   local dir key v
   for dir in input output; do
     for key in "${QOS_KEYS[@]}"; do
-      v="$(param_get "${REPO_CONFIG}" "qos.${dir}.data.${key}" 2>/dev/null)" ||
-        { echo "missing qos.${dir}.data.${key}"; return 1; }
-      echo "qos.${dir}.data.${key}=${v}"
+      v="$(param_get "${REPO_CONFIG}" "qos.${dir}.$(port_of "${dir}").${key}" 2>/dev/null)" ||
+        { echo "missing qos.${dir}.$(port_of "${dir}").${key}"; return 1; }
+      echo "qos.${dir}.$(port_of "${dir}").${key}=${v}"
     done
   done
 }
 
-@test "schema requires every qos.<dir>.data.* key" {
+@test "schema requires every qos.<dir>.<port>.* key" {
   local dir key f
   for dir in input output; do
     for key in "${QOS_KEYS[@]}"; do
       f="${BATS_TEST_TMPDIR}/no_${dir}_${key}.param.yaml"
-      param_edit "${REPO_CONFIG}" "${f}" "qos.${dir}.data.${key}"
+      param_edit "${REPO_CONFIG}" "${f}" "qos.${dir}.$(port_of "${dir}").${key}"
       schema_check "${f}"
-      [ "${status}" -eq 1 ] || { echo "accepted without qos.${dir}.data.${key}"; return 1; }
+      [ "${status}" -eq 1 ] || { echo "accepted without qos.${dir}.$(port_of "${dir}").${key}"; return 1; }
       grep -q "${key}" <<<"${output}" || { echo "does not name ${key}"; return 1; }
     done
   done
@@ -219,9 +228,9 @@ YAML
   for dir in input output; do
     for key in reliability durability history; do
       f="${BATS_TEST_TMPDIR}/bad_${dir}_${key}.param.yaml"
-      param_edit "${REPO_CONFIG}" "${f}" "qos.${dir}.data.${key}" bogus
+      param_edit "${REPO_CONFIG}" "${f}" "qos.${dir}.$(port_of "${dir}").${key}" bogus
       schema_check "${f}"
-      [ "${status}" -eq 1 ] || { echo "accepted qos.${dir}.data.${key}: bogus"; return 1; }
+      [ "${status}" -eq 1 ] || { echo "accepted qos.${dir}.$(port_of "${dir}").${key}: bogus"; return 1; }
       grep -q "${key}" <<<"${output}" || { echo "does not name ${key}"; return 1; }
     done
   done
@@ -233,9 +242,9 @@ YAML
     for v in 0 -1 2.5 '"ten"'; do
       n=$((n + 1))
       f="${BATS_TEST_TMPDIR}/depth_${n}.param.yaml"
-      param_edit "${REPO_CONFIG}" "${f}" "qos.${dir}.data.depth" "${v}"
+      param_edit "${REPO_CONFIG}" "${f}" "qos.${dir}.$(port_of "${dir}").depth" "${v}"
       schema_check "${f}"
-      [ "${status}" -eq 1 ] || { echo "accepted qos.${dir}.data.depth: ${v}"; return 1; }
+      [ "${status}" -eq 1 ] || { echo "accepted qos.${dir}.$(port_of "${dir}").depth: ${v}"; return 1; }
       grep -q depth <<<"${output}" || { echo "does not name depth"; return 1; }
     done
   done
@@ -245,11 +254,11 @@ YAML
   local dir key v f
   for dir in input output; do
     for key in reliability durability; do
-      v="$(param_get "${REPO_CONFIG}" "qos.${dir}.data.${key}")"
+      v="$(param_get "${REPO_CONFIG}" "qos.${dir}.$(port_of "${dir}").${key}")"
       f="${BATS_TEST_TMPDIR}/alt_${dir}_${key}.param.yaml"
-      param_edit "${REPO_CONFIG}" "${f}" "qos.${dir}.data.${key}" "$(flip "${v}")"
+      param_edit "${REPO_CONFIG}" "${f}" "qos.${dir}.$(port_of "${dir}").${key}" "$(flip "${v}")"
       schema_check "${f}"
-      [ "${status}" -eq 0 ] || { echo "rejected qos.${dir}.data.${key}: $(flip "${v}")"; return 1; }
+      [ "${status}" -eq 0 ] || { echo "rejected qos.${dir}.$(port_of "${dir}").${key}: $(flip "${v}")"; return 1; }
     done
   done
 }
@@ -259,65 +268,65 @@ YAML
 @test "publisher and subscription QoS match the repo param file (topic info -v)" {
   start_run --params-file "$(repo_params)"
   expect_qos "${OUT_TOPIC}" PUBLISHER \
-    "$(param_get "${REPO_CONFIG}" qos.output.data.reliability)" \
-    "$(param_get "${REPO_CONFIG}" qos.output.data.durability)"
+    "$(param_get "${REPO_CONFIG}" qos.output.pose.reliability)" \
+    "$(param_get "${REPO_CONFIG}" qos.output.pose.durability)"
   expect_qos "${IN_TOPIC}" SUBSCRIPTION \
-    "$(param_get "${REPO_CONFIG}" qos.input.data.reliability)" \
-    "$(param_get "${REPO_CONFIG}" qos.input.data.durability)"
+    "$(param_get "${REPO_CONFIG}" qos.input.geometry.reliability)" \
+    "$(param_get "${REPO_CONFIG}" qos.input.geometry.durability)"
 }
 
-@test "-p qos.output.data.reliability/durability changes the publisher QoS" {
+@test "-p qos.output.pose.reliability/durability changes the publisher QoS" {
   local rel dur
-  rel="$(flip "$(param_get "${REPO_CONFIG}" qos.output.data.reliability)")"
-  dur="$(flip "$(param_get "${REPO_CONFIG}" qos.output.data.durability)")"
+  rel="$(flip "$(param_get "${REPO_CONFIG}" qos.output.pose.reliability)")"
+  dur="$(flip "$(param_get "${REPO_CONFIG}" qos.output.pose.durability)")"
   start_run --params-file "$(repo_params)" \
-    -p "qos.output.data.reliability:=${rel}" -p "qos.output.data.durability:=${dur}"
+    -p "qos.output.pose.reliability:=${rel}" -p "qos.output.pose.durability:=${dur}"
   expect_qos "${OUT_TOPIC}" PUBLISHER "${rel}" "${dur}"
 }
 
-@test "-p qos.output.data.reliability:=best_effort makes the publisher BEST_EFFORT" {
-  start_run --params-file "$(repo_params)" -p qos.output.data.reliability:=best_effort
+@test "-p qos.output.pose.reliability:=best_effort makes the publisher BEST_EFFORT" {
+  start_run --params-file "$(repo_params)" -p qos.output.pose.reliability:=best_effort
   expect_qos "${OUT_TOPIC}" PUBLISHER best_effort \
-    "$(param_get "${REPO_CONFIG}" qos.output.data.durability)"
+    "$(param_get "${REPO_CONFIG}" qos.output.pose.durability)"
 }
 
-@test "-p qos.input.data.reliability/durability changes the subscription QoS" {
+@test "-p qos.input.geometry.reliability/durability changes the subscription QoS" {
   local rel dur
-  rel="$(flip "$(param_get "${REPO_CONFIG}" qos.input.data.reliability)")"
-  dur="$(flip "$(param_get "${REPO_CONFIG}" qos.input.data.durability)")"
+  rel="$(flip "$(param_get "${REPO_CONFIG}" qos.input.geometry.reliability)")"
+  dur="$(flip "$(param_get "${REPO_CONFIG}" qos.input.geometry.durability)")"
   start_run --params-file "$(repo_params)" \
-    -p "qos.input.data.reliability:=${rel}" -p "qos.input.data.durability:=${dur}"
+    -p "qos.input.geometry.reliability:=${rel}" -p "qos.input.geometry.durability:=${dur}"
   expect_qos "${IN_TOPIC}" SUBSCRIPTION "${rel}" "${dur}"
 }
 
-@test "a param file without a qos.<dir>.data.* key: node fails naming it" {
+@test "a param file without a qos.<dir>.<port>.* key: node fails naming it" {
   require_build
   local params dir key f
   params="$(repo_params)"
   for dir in input output; do
     for key in "${QOS_KEYS[@]}"; do
       f="${BATS_TEST_TMPDIR}/no_${dir}_${key}.param.yaml"
-      param_edit "${params}" "${f}" "qos.${dir}.data.${key}"
-      run timeout --signal=INT --kill-after=5 30 ros2 run node_ros ros_node \
+      param_edit "${params}" "${f}" "qos.${dir}.$(port_of "${dir}").${key}"
+      run timeout --signal=INT --kill-after=5 30 ros2 run node_ros object_pose \
         --ros-args -r __ns:=/t --params-file "${f}"
-      echo "without qos.${dir}.data.${key}: exit=${status}"
+      echo "without qos.${dir}.$(port_of "${dir}").${key}: exit=${status}"
       echo "${output}"
       [ "${status}" -ne 0 ] || return 1
       [ "${status}" -ne 124 ] && [ "${status}" -ne 137 ] || { echo "node did not exit by itself (timeout: exit ${status})"; return 1; }
-      grep -qF "qos.${dir}.data.${key}" <<<"${output}" || return 1
+      grep -qF "qos.${dir}.$(port_of "${dir}").${key}" <<<"${output}" || return 1
     done
   done
 }
 
 @test "an invalid QoS value at start: node fails naming the parameter" {
   require_build
-  run timeout --signal=INT --kill-after=5 30 ros2 run node_ros ros_node --ros-args -r __ns:=/t \
-    --params-file "$(repo_params)" -p qos.output.data.reliability:=bogus
+  run timeout --signal=INT --kill-after=5 30 ros2 run node_ros object_pose --ros-args -r __ns:=/t \
+    --params-file "$(repo_params)" -p qos.output.pose.reliability:=bogus
   echo "exit=${status}"
   echo "${output}"
   [ "${status}" -ne 0 ]
   [ "${status}" -ne 124 ] && [ "${status}" -ne 137 ] || { echo "node did not exit by itself (timeout: exit ${status})"; false; }
-  grep -qF 'qos.output.data.reliability' <<<"${output}"
+  grep -qF 'qos.output.pose.reliability' <<<"${output}"
 }
 
 # --- install: only top-level config/*.param.yaml -------------------------------

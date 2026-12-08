@@ -78,7 +78,7 @@ send_empty() {
     "${IN_TOPIC}" std_msgs/msg/String "{data: ''}" >/dev/null 2>&1 3>&-
 }
 
-# Number of WARN records from ros_node containing "empty".
+# Number of WARN records from object_pose containing "empty".
 warn_empty_count() {
   rosout_records "${ROS_WARN}" | awk -v w="${ROS_WARN}" '$1 == w' | grep -c empty || true
 }
@@ -105,7 +105,7 @@ stop_rosout() {
 }
 
 # rosout_records <min level>: the recorded /rosout messages from a logger
-# whose name contains ros_node with level >= <min level>, one per line as
+# whose name contains object_pose with level >= <min level>, one per line as
 # "<level> <name> <msg>".
 rosout_records() {
   python3 -c '
@@ -118,13 +118,13 @@ for doc in open(sys.argv[1]).read().split("\n---"):
         continue  # a record cut short by stopping the recorder
     if not isinstance(m, dict) or "level" not in m:
         continue
-    if "ros_node" in str(m.get("name", "")) and int(m["level"]) >= min_level:
+    if "object_pose" in str(m.get("name", "")) and int(m["level"]) >= min_level:
         print(m["level"], m.get("name"), m.get("msg"))
 ' "${ROSOUT_LOG}" "$1"
 }
 
 # wait_for_warn_empty: poll the recording (~20 s) for a WARN record from
-# ros_node whose message contains "empty".
+# object_pose whose message contains "empty".
 wait_for_warn_empty() {
   for _ in $(seq 1 20); do
     rosout_records "${ROS_WARN}" | awk -v w="${ROS_WARN}" '$1 == w' | grep -q empty && return 0
@@ -133,18 +133,18 @@ wait_for_warn_empty() {
   return 1
 }
 
-@test "empty input: output is still the prefix, and /rosout gets a WARN from ros_node containing 'empty'" {
+@test "empty input: output is still the prefix, and /rosout gets a WARN from object_pose containing 'empty'" {
   local prefix
-  prefix="$(prefix_in "${RS_SRC}/config/ros_node.param.yaml")"
+  prefix="$(prefix_in "${RS_SRC}/config/object_pose.param.yaml")"
   start_rosout
   start_run --params-file "$(repo_params)"
   roundtrip ""
   echo "prefix=[${prefix}] received=[${RECEIVED}]"
   [ "${RECEIVED}" = "${prefix}" ] || { echo "empty input was not prefixed"; false; }
   if ! wait_for_warn_empty; then
-    echo "no WARN record from ros_node containing 'empty' on /rosout; records >= WARN:"
+    echo "no WARN record from object_pose containing 'empty' on /rosout; records >= WARN:"
     rosout_records "${ROS_WARN}"
-    echo "all ros_node records:"
+    echo "all object_pose records:"
     rosout_records 0
     echo "recorder output (head):"
     head -n 40 "${ROSOUT_LOG}"
@@ -152,7 +152,7 @@ wait_for_warn_empty() {
   fi
 }
 
-@test "normal input: /rosout gets no WARN (or worse) from ros_node (control: empty input does)" {
+@test "normal input: /rosout gets no WARN (or worse) from object_pose (control: empty input does)" {
   start_rosout
   start_run --params-file "$(repo_params)"
   roundtrip hello

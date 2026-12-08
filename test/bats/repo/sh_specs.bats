@@ -5,8 +5,9 @@
 # what they check.
 #   test/sh/node_spec_doc_test.sh      doc/node-spec.md structure
 #   test/sh/param_default_lint_test.sh script/lint/param_no_default.sh
-#   test/sh/readme_test.sh             README.md (#1: how to create a node
-#                                      repo from the template)
+#   test/sh/readme_test.sh             README.md (object_pose#1: purpose,
+#                                      ports, parameters, limits, failures,
+#                                      development)
 
 setup() {
   load test_helper
@@ -29,7 +30,7 @@ run_spec() {
   [ "${status}" -eq 0 ]
 }
 
-@test "README.md explains the template (test/sh/readme_test.sh)" {
+@test "README.md documents object_pose (test/sh/readme_test.sh)" {
   run_spec readme_test.sh
   [ "${status}" -eq 0 ]
 }
