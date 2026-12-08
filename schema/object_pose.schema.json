@@ -1,0 +1,179 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Parameters for object_pose",
+  "type": "object",
+  "definitions": {
+    "topic": {
+      "type": "string",
+      "minLength": 1
+    },
+    "qos": {
+      "type": "object",
+      "properties": {
+        "reliability": {
+          "type": "string",
+          "enum": [
+            "reliable",
+            "best_effort"
+          ]
+        },
+        "durability": {
+          "type": "string",
+          "enum": [
+            "volatile",
+            "transient_local"
+          ]
+        },
+        "history": {
+          "type": "string",
+          "enum": [
+            "keep_last",
+            "keep_all"
+          ]
+        },
+        "depth": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Queue depth; used with history keep_last."
+        }
+      },
+      "required": [
+        "reliability",
+        "durability",
+        "history",
+        "depth"
+      ],
+      "additionalProperties": false
+    },
+    "object_pose": {
+      "type": "object",
+      "properties": {
+        "topics": {
+          "type": "object",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "geometry": {
+                  "$ref": "#/definitions/topic"
+                }
+              },
+              "required": [
+                "geometry"
+              ],
+              "additionalProperties": false
+            },
+            "output": {
+              "type": "object",
+              "properties": {
+                "pose": {
+                  "$ref": "#/definitions/topic"
+                }
+              },
+              "required": [
+                "pose"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "input",
+            "output"
+          ],
+          "additionalProperties": false
+        },
+        "qos": {
+          "type": "object",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "geometry": {
+                  "$ref": "#/definitions/qos"
+                }
+              },
+              "required": [
+                "geometry"
+              ],
+              "additionalProperties": false
+            },
+            "output": {
+              "type": "object",
+              "properties": {
+                "pose": {
+                  "$ref": "#/definitions/qos"
+                }
+              },
+              "required": [
+                "pose"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "input",
+            "output"
+          ],
+          "additionalProperties": false
+        },
+        "orientation": {
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "enum": [
+                "normal_reference_x",
+                "shortest_arc"
+              ],
+              "description": "How the orientation is derived from the plane normal."
+            },
+            "normal_facing": {
+              "type": "string",
+              "enum": [
+                "toward_camera",
+                "away_from_camera",
+                "as_given"
+              ],
+              "description": "Which way the normal is made to point before computing the orientation."
+            }
+          },
+          "required": [
+            "method",
+            "normal_facing"
+          ],
+          "additionalProperties": false
+        },
+        "min_points": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Minimum number of points an item's plane was fitted from (inclusive); fewer: the item is skipped."
+        }
+      },
+      "required": [
+        "topics",
+        "qos",
+        "orientation",
+        "min_points"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "properties": {
+    "/**": {
+      "type": "object",
+      "properties": {
+        "ros__parameters": {
+          "$ref": "#/definitions/object_pose"
+        }
+      },
+      "required": [
+        "ros__parameters"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "/**"
+  ],
+  "additionalProperties": false
+}

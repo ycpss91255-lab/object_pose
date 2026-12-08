@@ -1,3 +1,0 @@
-# Interim dev image until ros_node-rs#1 template lands: Rust + rustfmt + clippy.
-FROM rust:1-bookworm
-RUN rustup component add rustfmt clippy

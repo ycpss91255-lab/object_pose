@@ -1,4 +1,4 @@
-//! Integration tests for `object_pose_core::compute_pose` (issue #1).
+//! Integration tests for `node_core::compute_pose` (issue #1).
 //!
 //! Conventions used throughout:
 //! - Camera frame, camera at the origin, camera optical axis = +Z.
@@ -9,7 +9,7 @@
 //! - shortest_arc from a = +Z to unit n (n != -Z):
 //!   q = normalise( a × n , 1 + a·n ),  with +Z × (nx,ny,nz) = (-ny, nx, 0)
 
-use object_pose_core::{
+use node_core::{
     compute_pose, Geometry, NormalFacing, OrientationMethod, Plane, Pose, PoseConfig, PoseError,
     Quaternion, Vec3,
 };

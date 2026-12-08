@@ -1,0 +1,8 @@
+# ROS interface packages object_pose builds against, pinned by tag (vcstool).
+# The Dockerfile's `interfaces` stage imports and colcon-builds them into
+# /opt/interfaces_ws/install.
+repositories:
+  vision_interfaces:
+    type: git
+    url: https://github.com/ycpss91255-lab/vision_interfaces.git
+    version: v0.1.0

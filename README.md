@@ -14,14 +14,27 @@
 
 ## 輸入輸出
 
-| 方向 | topic | 型別 | 備註 |
+node 名稱 `object_pose`（`ros2 run node_ros object_pose`，launch：`launch/object_pose.launch.xml`）。型別來自 `vision_interfaces` v0.1.0（見〈開發〉）。
+
+| 方向 | port | topic（預設） | 型別 |
 |---|---|---|---|
-| 輸入 | `~/input/geometry` | `ObjectGeometryArray` | 預定，待範本（ros_node-rs#1）與 `module.toml` |
-| 輸出 | `~/output/pose` | `ObjectPoseArray` | 預定，待範本（ros_node-rs#1）與 `module.toml` |
+| 輸入 | `geometry` | `~/input/geometry` | `vision_interfaces/msg/ObjectGeometryArray` |
+| 輸出 | `pose` | `~/output/pose` | `vision_interfaces/msg/ObjectPoseArray` |
 
-每個請求輸入一則 `ObjectGeometryArray`，每項含 `prompt_name`、`instance_id`、`ObjectGeometry`（中心點、擬合平面）。
+- port 與型別宣告在 repo 根目錄的 `module.toml`（pipeline_scheduler 的模組契約），和參數檔的 `topics.input.geometry`、`topics.output.pose` 一致。
+- topic 名稱與 QoS 是參數（`topics.<input|output>.<port>`、`qos.<input|output>.<port>.*`），預設值在參數檔：處理階段之間用的 reliable、volatile、keep_last、depth 10。
 
-每個請求輸出**一則** `ObjectPoseArray`（RequestHeader＋各項）。每項：
+每個請求輸入一則 `ObjectGeometryArray`，每項 `ObjectGeometry` 對應到核心的一個項目：
+
+| 核心欄位 | 來源 |
+|---|---|
+| `prompt_name`、`instance_id` | 原樣帶入 |
+| 中心點 | `centroid` |
+| 平面法向量 | `plane.coef[0..3]` |
+| 平面距離 | `plane.coef[3]` |
+| 點數 | `points.width * points.height` |
+
+每個請求輸出**一則** `ObjectPoseArray`，`header`（RequestHeader）與輸入相同。每項 `ObjectPose`：
 
 | 欄位 | 說明 |
 |---|---|
@@ -31,13 +44,16 @@
 | `normal` | 實際使用的單位法向量（正規化＋`normal_facing` 之後） |
 
 - 輸出順序與輸入相同。
-- 跳過失敗項：某項失敗只跳過該項，其他項照樣輸出（盡量輸出能算的部分，D38）。
-  - 被跳過的項目（`prompt_name`、`instance_id`）列在 StepStatus 的 `detail`；`detail` 的格式由外層決定。
-  - 只有**全部項目都失敗**，或**沒有任何項目**（空輸入）時，整個請求才回報 FAILED、不送訊息。
-  - 核心 `compute_pose_array` 回傳 `Result<PoseArrayOutput, ArrayError>`：
-    - `Ok(PoseArrayOutput { poses, skipped })`：`poses` 為成功項（依輸入順序，各項等於該項的 `compute_pose` 結果）；`skipped` 為失敗項的 `SkippedItem`（`index`、`prompt_name`、`instance_id`、`error`，依輸入順序），可為空。
-    - `Err(ArrayError::NoItems)`：空輸入。
-    - `Err(ArrayError::AllFailed { skipped })`：全部失敗，`skipped` 含所有項目。
+- 跳過失敗項：某項失敗只跳過該項，其他項照樣輸出（盡量輸出能算的部分，D38）。被跳過的項目（`prompt_name`、`instance_id`、錯誤）寫進 log（info）。
+- 只有**全部項目都失敗**，或**沒有任何項目**（空輸入）時，整個請求才是 FAILED：不送任何訊息，並寫一則 warning log。
+- 核心 `compute_pose_array` 回傳 `Result<PoseArrayOutput, ArrayError>`：
+  - `Ok(PoseArrayOutput { poses, skipped })`：`poses` 為成功項（依輸入順序，各項等於該項的 `compute_pose` 結果）；`skipped` 為失敗項的 `SkippedItem`（`index`、`prompt_name`、`instance_id`、`error`，依輸入順序），可為空。
+  - `Err(ArrayError::NoItems)`：空輸入。
+  - `Err(ArrayError::AllFailed { skipped })`：全部失敗，`skipped` 含所有項目。
+
+### 排程器接點
+
+外層把每個請求的結果整理成 `StepReport`（`node_ros::step`）：`Succeeded { skipped }`（已輸出，`skipped` 為被跳過的項目）或 `Failed { reason }`（未輸出）。排程器整合套件（pipeline_scheduler#2 第二刀）尚未完成，目前 `StepReport` 只寫進 log；之後由整合套件轉成 StepStatus（被跳過的項目放在 `detail`，格式由外層決定）。
 
 ## 參數
 
@@ -47,7 +63,9 @@
 | `orientation.normal_facing` | `toward_camera`｜`away_from_camera`｜`as_given` | `toward_camera` |
 | `min_points` | 正整數 | `3` |
 
-預設值最終放在 `config/object_pose.param.yaml` 並以 schema 驗證（D50，範本落地後加入）；程式內不寫預設值，核心的 `PoseConfig` 沒有 `Default`。
+預設值只在參數檔 `config/object_pose.param.yaml`，並以 `schema/object_pose.schema.json` 驗證（D50）；程式內不寫預設值，核心的 `PoseConfig` 沒有 `Default`，缺少或不合法時 node 以非 0 結束並寫出參數名稱。
+
+參數分層：repo 參數檔 < 部署參數檔（launch 參數 `deploy_param_file`）< `-p`。topic 與 QoS 參數見〈輸入輸出〉。
 
 ### 計算步驟
 
@@ -86,12 +104,27 @@
 
 ## 開發
 
+所有建置與測試都在 Docker 裡跑，host 只需要 Docker 和 just（結構照 ros_node-rs 範本：純 Rust 核心 crate `core/`〔`node_core`，不依賴 ROS〕＋ROS 外層 crate `ros/`〔`node_ros`，rclrs〕）。
+
+| 指令 | 內容 |
+|---|---|
+| `just build` | 建 devel 映像，在容器裡 `cargo build` |
+| `just test` | 建 devel-test 映像，跑 `test/bats/` 的 unit、repo、image 三組測試，含 `cargo test --workspace` |
+| `just lint` | 在 devel 映像裡跑 `cargo fmt --check` 和 `cargo clippy`（警告視為錯誤） |
+| `just docker run` | 進入 devel 容器的互動 shell（ROS 與介面套件已 source） |
+
+介面套件 `vision_interfaces` 固定在 tag v0.1.0，寫在 `interfaces.repos`（vcstool 格式）。Dockerfile 的 `interfaces` stage 用 `vcs import` 取得原始碼並以 colcon 建置到 `/opt/interfaces_ws/install`（映像裡的 rosidl_generator_rs 產生 Rust 型別），devel 映像複製這棵 install tree；`just` 指令與容器的 entrypoint 都會 source 它，程式裡以 `use ros_env::vision_interfaces;` 使用。要換版本就改 `interfaces.repos` 的 `version`。
+
+在 devel 容器裡用 colcon 建置與執行（建在 repo 外面的 workspace）：
+
 ```sh
-just test   # 在 Docker（`Dockerfile.dev`：rust:1-bookworm＋rustfmt＋clippy）內跑核心單元測試，不需 ROS
-just lint   # fmt + clippy
+mkdir -p ~/node_ws && cd ~/node_ws
+colcon build --base-paths ~/work/<repo 在 WS_PATH 下的路徑> --packages-up-to node_ros
+source install/setup.bash
+ros2 launch node_ros object_pose.launch.xml
 ```
 
-目前結構是暫時版：只有純 Rust 核心 crate `core/`（`object_pose_core`，不依賴 ROS）。ROS 外層、`module.toml`、參數檔等 ros_node-rs#1 範本落地後再加。
+CI（`.github/workflows/main.yaml`）的 `gate` 跑 `just test`。
 
 ## 授權
 
