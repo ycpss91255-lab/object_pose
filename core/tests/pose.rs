@@ -621,3 +621,17 @@ fn shortest_arc_tiny_tilt_from_minus_z_does_not_underflow_to_nan() {
     assert_quat(q, (0.0, 1.0, 0.0, 0.0));
     assert_vec(rotate(q, Z), (0.0, 0.0, -1.0));
 }
+
+// ---------------------------------------------------------------- round 4: subnormal normal
+// n = (1e-310,0,0): finite and non-zero, but a subnormal f64 (< ~2.2e-308).
+// Its length is 1e-310, far below MIN_NORMAL_LENGTH = 1e-9, so it must be DegenerateNormal for
+// both methods. If the length check is skipped or the normal is rescaled first, the code instead
+// returns Ok with a +X normal or NaN: the length test must use the true length.
+#[test]
+fn subnormal_normal_is_degenerate() {
+    let g = geom(v(0.0, 0.0, 1.0), v(1e-310, 0.0, 0.0), 100);
+    for method in [OrientationMethod::ShortestArc, OrientationMethod::NormalReferenceX] {
+        let r = compute_pose(&g, &cfg(method, NormalFacing::AsGiven));
+        assert_eq!(r.err(), Some(PoseError::DegenerateNormal));
+    }
+}
