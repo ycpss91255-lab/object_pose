@@ -108,7 +108,7 @@ fn each_pose_uses_the_given_config() {
 #[test]
 fn single_failing_item_is_reported() {
     let items = [item("plate", 9, nan_plane())];
-    let err = compute_pose_array(&items, &cfg()).err().expect("must fail");
+    let err = compute_pose_array(&items, &cfg()).expect_err("must fail");
     assert_eq!(
         err,
         ItemError {
@@ -128,7 +128,7 @@ fn any_failure_fails_whole_array_with_no_partial_result() {
         item("cup", 1, good_b()),
     ];
     let r: Result<Vec<PoseItem>, ItemError> = compute_pose_array(&items, &cfg());
-    let err = r.err().expect("must fail, no partial result");
+    let err = r.expect_err("must fail, no partial result");
     assert_eq!(
         err,
         ItemError {
@@ -152,7 +152,7 @@ fn first_failing_item_is_reported_when_several_fail() {
         item("plate", 6, nan_plane()),
         item("box", 7, geom(v(0.0, 0.0, 1.0), v(0.0, 0.0, -1.0), 0)),
     ];
-    let err = compute_pose_array(&items, &cfg()).err().expect("must fail");
+    let err = compute_pose_array(&items, &cfg()).expect_err("must fail");
     assert_eq!(err.index, 1);
     assert_eq!(err.prompt_name, "box");
     assert_eq!(err.instance_id, 5);
@@ -166,7 +166,7 @@ fn last_item_failing_still_fails_whole_array() {
         item("cup", 1, good_b()),
         item("plate", 2, nan_plane()),
     ];
-    let err = compute_pose_array(&items, &cfg()).err().expect("must fail");
+    let err = compute_pose_array(&items, &cfg()).expect_err("must fail");
     assert_eq!(err.index, 2);
     assert_eq!(err.prompt_name, "plate");
     assert_eq!(err.instance_id, 2);
