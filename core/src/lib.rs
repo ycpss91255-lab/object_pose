@@ -90,7 +90,8 @@ pub struct PoseConfig {
     pub min_points: usize,
 }
 
-/// Why no pose could be computed (reported as FAILED by the outer layer).
+/// Why no pose could be computed for one item. In [`compute_pose_array`] the
+/// item is skipped; the request fails only per [`ArrayError`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PoseError {
     /// `point_count < min_points`.
@@ -192,39 +193,66 @@ pub struct PoseItem {
     pub pose: Pose,
 }
 
-/// First item of a request that failed, with its position and ids.
+/// An item whose pose could not be computed, with its input position and ids.
 #[derive(Debug, Clone, PartialEq)]
-pub struct ItemError {
+pub struct SkippedItem {
     pub index: usize,
     pub prompt_name: String,
     pub instance_id: u32,
     pub error: PoseError,
 }
 
-/// Computes one pose per item, in input order (empty input gives an empty
-/// array). All-or-nothing: the first failing item is returned as the error.
+/// Poses of the successful items and the skipped items, both in input order.
+#[derive(Debug)]
+pub struct PoseArrayOutput {
+    pub poses: Vec<PoseItem>,
+    pub skipped: Vec<SkippedItem>,
+}
+
+/// Why the whole request failed (reported as FAILED by the outer layer).
+#[derive(Debug, PartialEq)]
+pub enum ArrayError {
+    /// The request had no items.
+    NoItems,
+    /// Every item failed; all of them are listed.
+    AllFailed { skipped: Vec<SkippedItem> },
+}
+
+/// Computes one pose per item, skipping items that fail (D38: output what we can).
+///
+/// Each pose equals [`compute_pose`] on its item. On `Ok`, `skipped` may be
+/// empty; the outer layer lists the skipped items (prompt_name, instance_id)
+/// in StepStatus.detail. Fails only when there are no items
+/// ([`ArrayError::NoItems`]) or every item fails ([`ArrayError::AllFailed`],
+/// listing all of them).
 pub fn compute_pose_array(
     items: &[GeometryItem],
     cfg: &PoseConfig,
-) -> Result<Vec<PoseItem>, ItemError> {
-    items
-        .iter()
-        .enumerate()
-        .map(|(index, it)| {
-            compute_pose(&it.geometry, cfg)
-                .map(|pose| PoseItem {
-                    prompt_name: it.prompt_name.clone(),
-                    instance_id: it.instance_id,
-                    pose,
-                })
-                .map_err(|error| ItemError {
-                    index,
-                    prompt_name: it.prompt_name.clone(),
-                    instance_id: it.instance_id,
-                    error,
-                })
-        })
-        .collect()
+) -> Result<PoseArrayOutput, ArrayError> {
+    if items.is_empty() {
+        return Err(ArrayError::NoItems);
+    }
+    let mut poses = Vec::new();
+    let mut skipped = Vec::new();
+    for (index, it) in items.iter().enumerate() {
+        match compute_pose(&it.geometry, cfg) {
+            Ok(pose) => poses.push(PoseItem {
+                prompt_name: it.prompt_name.clone(),
+                instance_id: it.instance_id,
+                pose,
+            }),
+            Err(error) => skipped.push(SkippedItem {
+                index,
+                prompt_name: it.prompt_name.clone(),
+                instance_id: it.instance_id,
+                error,
+            }),
+        }
+    }
+    if poses.is_empty() {
+        return Err(ArrayError::AllFailed { skipped });
+    }
+    Ok(PoseArrayOutput { poses, skipped })
 }
 
 /// Unit normal of `n`, or `None` if `n` has a non-finite component or its
