@@ -183,10 +183,16 @@ fn unit_normal(n: Vec3) -> Option<Vec3> {
     if m == 0.0 {
         return None;
     }
-    let s = scale(n, 1.0 / m);
+    // Divide (not multiply by 1/m): 1/m is inf for subnormal m.
+    let s = Vec3 {
+        x: n.x / m,
+        y: n.y / m,
+        z: n.z / m,
+    };
     let s_len = norm(s);
     // m · |s| may be inf for huge finite normals: that is long enough.
-    if m * s_len < MIN_NORMAL_LENGTH {
+    // Written as !(len >= MIN) so a NaN length is rejected too.
+    if !(m * s_len >= MIN_NORMAL_LENGTH) {
         return None;
     }
     Some(scale(s, 1.0 / s_len))
