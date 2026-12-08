@@ -56,6 +56,9 @@ pub struct Pose {
     /// Equal to the input centroid.
     pub position: Vec3,
     pub orientation: Quaternion,
+    /// Unit normal actually used (normalised, then oriented per [`NormalFacing`]);
+    /// rotating +Z by `orientation` gives it.
+    pub normal: Vec3,
 }
 
 /// How the orientation is derived from the plane normal (D38).
@@ -169,7 +172,59 @@ pub fn compute_pose(g: &Geometry, cfg: &PoseConfig) -> Result<Pose, PoseError> {
     Ok(Pose {
         position: c,
         orientation: canonical(q),
+        normal: n,
     })
+}
+
+/// One object of a request: its geometry plus the ids carried to the output.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GeometryItem {
+    pub prompt_name: String,
+    pub instance_id: u32,
+    pub geometry: Geometry,
+}
+
+/// Pose of one object, with the ids of its [`GeometryItem`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct PoseItem {
+    pub prompt_name: String,
+    pub instance_id: u32,
+    pub pose: Pose,
+}
+
+/// First item of a request that failed, with its position and ids.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ItemError {
+    pub index: usize,
+    pub prompt_name: String,
+    pub instance_id: u32,
+    pub error: PoseError,
+}
+
+/// Computes one pose per item, in input order (empty input gives an empty
+/// array). All-or-nothing: the first failing item is returned as the error.
+pub fn compute_pose_array(
+    items: &[GeometryItem],
+    cfg: &PoseConfig,
+) -> Result<Vec<PoseItem>, ItemError> {
+    items
+        .iter()
+        .enumerate()
+        .map(|(index, it)| {
+            compute_pose(&it.geometry, cfg)
+                .map(|pose| PoseItem {
+                    prompt_name: it.prompt_name.clone(),
+                    instance_id: it.instance_id,
+                    pose,
+                })
+                .map_err(|error| ItemError {
+                    index,
+                    prompt_name: it.prompt_name.clone(),
+                    instance_id: it.instance_id,
+                    error,
+                })
+        })
+        .collect()
 }
 
 /// Unit normal of `n`, or `None` if `n` has a non-finite component or its
