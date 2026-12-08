@@ -14,7 +14,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
-use node_core::{compute_pose_array, NormalFacing, OrientationMethod, PoseConfig};
+use node_core::{compute_pose_array, NormalFacing, OrientationMethod, PoseConfig, SkippedItem};
 use node_ros::mapping::{geometry_items, pose_array};
 use node_ros::rclrs::*;
 use node_ros::step::{step_report, StepReport};
@@ -86,27 +86,21 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             // TODO(pipeline_scheduler#2): hand the report to the scheduler
             // integration as a StepStatus; for now it is only logged.
             match step_report(&result) {
-                StepReport::Failed { reason } => log::warn!(
+                StepReport::Failed { reason, skipped } if skipped.is_empty() => log::warn!(
                     "input/geometry: request '{}': {reason}; nothing published",
                     msg.header.request_id
                 ),
-                StepReport::Succeeded { skipped } if !skipped.is_empty() => {
-                    let items: Vec<String> = skipped
-                        .iter()
-                        .map(|s| {
-                            format!(
-                                "prompt_name={} instance_id={} ({:?})",
-                                s.prompt_name, s.instance_id, s.error
-                            )
-                        })
-                        .collect();
-                    log::info!(
-                        "input/geometry: request '{}': skipped {} item(s): {}",
-                        msg.header.request_id,
-                        skipped.len(),
-                        items.join(", ")
-                    );
-                }
+                StepReport::Failed { reason, skipped } => log::warn!(
+                    "input/geometry: request '{}': {reason}; nothing published: {}",
+                    msg.header.request_id,
+                    describe(&skipped)
+                ),
+                StepReport::Succeeded { skipped } if !skipped.is_empty() => log::info!(
+                    "input/geometry: request '{}': skipped {} item(s): {}",
+                    msg.header.request_id,
+                    skipped.len(),
+                    describe(&skipped)
+                ),
                 StepReport::Succeeded { .. } => {}
             }
             let Ok(out) = result else { return };
@@ -127,6 +121,20 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     executor.spin(SpinOptions::default()).first_error()?;
     readiness.finish()?;
     Ok(())
+}
+
+/// The items of a report, one per entry: prompt_name, instance_id, error.
+fn describe(items: &[SkippedItem]) -> String {
+    items
+        .iter()
+        .map(|s| {
+            format!(
+                "prompt_name={} instance_id={} ({:?})",
+                s.prompt_name, s.instance_id, s.error
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// Declares the mandatory parameter `name`; the error names it.

@@ -12,8 +12,12 @@ use node_core::{ArrayError, PoseArrayOutput, SkippedItem};
 pub enum StepReport {
     /// Poses were published; `skipped` lists the items that failed, in order.
     Succeeded { skipped: Vec<SkippedItem> },
-    /// Nothing was published.
-    Failed { reason: String },
+    /// Nothing was published; `skipped` lists the failed items, in order
+    /// (none when the request had no items).
+    Failed {
+        reason: String,
+        skipped: Vec<SkippedItem>,
+    },
 }
 
 /// The report of a `compute_pose_array` result.
@@ -24,9 +28,11 @@ pub fn step_report(result: &Result<PoseArrayOutput, ArrayError>) -> StepReport {
         },
         Err(ArrayError::NoItems) => StepReport::Failed {
             reason: "no items".to_string(),
+            skipped: Vec::new(),
         },
         Err(ArrayError::AllFailed { skipped }) => StepReport::Failed {
             reason: format!("all {} items failed", skipped.len()),
+            skipped: skipped.clone(),
         },
     }
 }
