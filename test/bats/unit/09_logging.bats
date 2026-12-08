@@ -41,11 +41,12 @@ warn_count() {
   rosout_records "${ROS_WARN}" | awk -v w="${ROS_WARN}" '$1 == w' | grep -c . || true
 }
 
-# start_rosout: record /rosout in the background (unbuffered, so the file
+# start_rosout: record /rosout in the background (full-length strings, since
+# echo cuts them at 128 characters by default; unbuffered, so the file
 # is up to date while the recorder runs).
 start_rosout() {
   PYTHONUNBUFFERED=1 timeout --signal=INT --kill-after=5 120 \
-    ros2 topic echo --no-daemon /rosout rcl_interfaces/msg/Log \
+    ros2 topic echo --no-daemon --full-length /rosout rcl_interfaces/msg/Log \
     >"${ROSOUT_LOG}" 2>&1 3>&- &
   ROSOUT_PID=$!
   sleep 2
