@@ -12,15 +12,17 @@ XML_EXTS = {".xml", ".launch", ".urdf", ".xacro", ".sdf"}
 SKIP_NAMES = {"Cargo.lock"}
 EXCLUDED_DIRS = (".base/", "test/fixtures/param_lint/")
 TEMPLATE_MARKER = re.compile(r"#\s*managed by template")
+TEMPLATE_BEGIN = re.compile(r"\s*#\s*managed by template\b.*\bbegin\b")
+TEMPLATE_END = re.compile(r"\s*#\s*managed by template\b.*\bend\b")
 YAML_LIKE = {".yaml", ".yml", ".toml", ".repos"}
 
 ALLOWED_HASH = [
     re.compile(r"#\s*syntax="),
     re.compile(r"#\s*escape="),
     re.compile(r"#\s*check="),
-    re.compile(r"#\s*shellcheck\s"),
-    re.compile(r"#\s*hadolint\s"),
-    re.compile(r"#\s*yamllint\s"),
+    re.compile(r"#\s*shellcheck\s+(disable|enable|source|source-path|shell|external-sources)=\S"),
+    re.compile(r"#\s*hadolint\s+(global\s+)?(ignore|shell)=\S"),
+    re.compile(r"#\s*yamllint\s+(disable|enable|disable-line|disable-file)(\s|$)"),
     re.compile(r"#\s*SPDX-License-Identifier:"),
     re.compile(r"#\s*SPDX-FileCopyrightText:"),
 ]
@@ -63,13 +65,29 @@ def allowed_hash(rest, lineno, at_line_start):
     return False
 
 
+def template_managed_lines(lines):
+    managed = set()
+    begin = None
+    for lineno, line in enumerate(lines, 1):
+        if begin is None and TEMPLATE_BEGIN.match(line):
+            begin = lineno
+        elif begin is not None and TEMPLATE_END.match(line):
+            managed.update(range(begin + 1, lineno))
+            begin = None
+    return managed
+
+
 def scan_hash(text, yaml_like):
     hits = []
     quote = None
     heredocs = []
     heredoc_strip = []
     lines = text.split("\n")
+    managed = template_managed_lines(lines)
     for lineno, line in enumerate(lines, 1):
+        if lineno in managed:
+            quote = None
+            continue
         if heredocs:
             probe = line.lstrip("\t") if heredoc_strip[0] else line
             if probe == heredocs[0]:

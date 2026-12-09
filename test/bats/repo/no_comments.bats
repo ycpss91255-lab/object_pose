@@ -192,19 +192,39 @@ EOF
   [ "${status}" -eq 0 ]
 }
 
-@test "template marker lines are allowed but other comments in the block are reported" {
+@test "template marker lines are allowed and the managed block between begin and end is skipped" {
   fixture_file .gitattributes <<'EOF'
 # managed by template: line endings begin (do not remove)
 # explanation inside the block
 * text=auto eol=lf
 # managed by template: line endings end (do not remove)
+# repo note after the block
+EOF
+  fixture_file .dockerignore <<'EOF'
+# managed by template (do not remove)
+target
+EOF
+  run python3 "${CHECKER}" "${FIXTURE}"
+  echo "${output}"
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *".gitattributes:5:"* ]]
+  [[ "${output}" != *".gitattributes:1:"* ]]
+  [[ "${output}" != *".gitattributes:2:"* ]]
+  [[ "${output}" != *".gitattributes:4:"* ]]
+  [[ "${output}" != *".dockerignore:"* ]]
+}
+
+@test "a template begin marker without an end marker skips nothing" {
+  fixture_file .gitattributes <<'EOF'
+# managed by template: line endings begin (do not remove)
+# explanation with no end marker
+* text=auto eol=lf
 EOF
   run python3 "${CHECKER}" "${FIXTURE}"
   echo "${output}"
   [ "${status}" -eq 1 ]
   [[ "${output}" == *".gitattributes:2:"* ]]
   [[ "${output}" != *".gitattributes:1:"* ]]
-  [[ "${output}" != *".gitattributes:4:"* ]]
 }
 
 @test "param_lint fixtures are excluded" {
@@ -238,4 +258,56 @@ EOF
   [[ "${output}" == *"p.py:5:"* ]]
   [[ "${output}" == *"p.py:9:"* ]]
   [[ "${output}" != *"p.py:10:"* ]]
+}
+
+@test "exact lint directive forms are allowed" {
+  fixture_file a.sh <<'EOF'
+#!/usr/bin/env bash
+# shellcheck disable=SC2016
+# shellcheck source=script/x.sh
+# shellcheck shell=bash
+# shellcheck enable=require-variable-braces
+# shellcheck source-path=SCRIPTDIR
+echo '$x'
+EOF
+  fixture_file Dockerfile <<'EOF'
+# hadolint ignore=DL3008
+# hadolint global ignore=DL3006
+# hadolint shell=bash
+FROM scratch
+EOF
+  fixture_file y.yaml <<'EOF'
+# yamllint disable-line
+key: value
+EOF
+  run python3 "${CHECKER}" "${FIXTURE}"
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+}
+
+@test "prose that starts with a lint tool name is reported" {
+  fixture_file a.sh <<'EOF'
+# shellcheck runs in CI
+# shellcheck disable
+# shellcheck disable=
+echo hi
+EOF
+  fixture_file Dockerfile <<'EOF'
+# hadolint tracks the base image
+# hadolint ignore
+FROM scratch
+EOF
+  fixture_file y.yaml <<'EOF'
+# yamllint is strict here
+key: value
+EOF
+  run python3 "${CHECKER}" "${FIXTURE}"
+  echo "${output}"
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"a.sh:1:"* ]]
+  [[ "${output}" == *"a.sh:2:"* ]]
+  [[ "${output}" == *"a.sh:3:"* ]]
+  [[ "${output}" == *"Dockerfile:1:"* ]]
+  [[ "${output}" == *"Dockerfile:2:"* ]]
+  [[ "${output}" == *"y.yaml:1:"* ]]
 }
