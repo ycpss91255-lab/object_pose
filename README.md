@@ -152,6 +152,25 @@ ros2 launch node_ros object_pose.launch.xml
 
 CI（`.github/workflows/main.yaml`）的 `gate` 跑 `just test`。
 
+### 結束與容器啟動
+
+- rclrs 不裝 signal handler，由 `node_ros::shutdown` 處理：第一次 SIGINT／SIGTERM 讓 spin 結束，node 照正常流程刪掉就緒檔後退出；同種信號第二次就照預設動作（`SA_RESETHAND`），卡住的 node 仍可中斷。
+- `script/entrypoint.sh` 不是容器的 entrypoint，而是被 base 的 entrypoint source 進來的：裡面不能 `exec`（最後的 `exec "$@"` 由 base 負責），也不 source base 的 logging／watchdog。它 source ROS 與 `/opt/interfaces_ws/install` 時前後用 `set +u`／`set -u` 包住，因為 ROS 的 setup.bash 會讀未定義變數，而 base 以 `set -u` 執行。
+
+### 建置設定
+
+- `setup.toml` 的第一條映像名稱規則固定為 `object_pose`：工作區目錄名稱以 `_ws` 結尾時，預設規則會把同一工作區裡每個 repo 都解析成同一個名稱。
+- `BASE_IMAGE`（ROS 2 Humble）寫在 `setup.toml`，不寫成 Dockerfile 的 ARG 預設值，這樣 `just base upgrade` 更新範本擁有的 Dockerfile 時不會蓋掉它。
+- `ros/Cargo.toml` 的 `install_to_share` 安裝 `ros/share/config`，不安裝整個 `config/`，因為 `config/` 還放著 base 的元件目錄。`ros/share/config/` 為每個 `config/*.param.yaml` 放一個 symlink（複製時會跟隨），少了某個 symlink 時 `test/bats/unit/07_param_layers_qos.bats` 會失敗。
+
+### CI
+
+- base 的 build-worker 不讀 `setup.toml`，所以 `main.yaml` 另外傳 `BASE_IMAGE=ros:humble-ros-base`；不傳時會用 Dockerfile 的預設 `ubuntu:24.04`。
+- `merge_group_same_repo` 為 `true`：merge queue 的 payload 不帶 head repo，build-worker 的 fork 防護預設會跳過建置；只有 maintainer 能把 PR 放進 merge queue，所以佇列中的 group 視為可信。
+- `merge-group-trust` job 目前直接輸出 `true`；等 base#2592 在 `.base/dist/` 提供 `merge_group_trust.sh` 後，改用它做檢查（build-worker 的呼叫經 `needs` 讀結果，不用改）。
+- `call-release`（只在 tag 上執行）在 job 上自帶 `permissions: contents: write`，因為它用 `softprops/action-gh-release` 建 GitHub Release；被呼叫的 workflow 只能縮小呼叫端給的權限、不能放大，預設的 `GITHUB_TOKEN` 又是唯讀。權限放在這個 job 而不是 workflow 層級，`call-docker-build` 才不會繼承用不到的寫入權。
+- `gate` 是唯一的必要檢查，用 `if: always()`：建置失敗或取消時 `gate` 會失敗，而不是被跳過（被跳過的必要檢查會被當成通過）。
+
 ## 授權
 
 見 [LICENSE](LICENSE)。
