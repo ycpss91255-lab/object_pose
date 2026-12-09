@@ -49,13 +49,13 @@ dep_spec() {
 }
 
 @test "Cargo.lock has pipeline_scheduler_step from the git tag v0.1.1" {
-  run yq -p toml -r '.package[] | select(.name == "pipeline_scheduler_step") | .source' "${LOCK}"
+  run yq -p toml -oy -r '.package[] | select(.name == "pipeline_scheduler_step") | .source' "${LOCK}"
   echo "source=[${output}]"
   [[ "${output}" =~ ^git\+https://github\.com/ycpss91255-lab/pipeline_scheduler(\.git)?\?tag=v0\.1\.1#[0-9a-f]{40}$ ]]
 }
 
 @test "Cargo.lock: node_ros depends on pipeline_scheduler_step" {
-  run yq -p toml -r '.package[] | select(.name == "node_ros") | .dependencies[]' "${LOCK}"
+  run yq -p toml -oy -r '.package[] | select(.name == "node_ros") | .dependencies[]' "${LOCK}"
   echo "node_ros deps: ${output//$'\n'/ }"
   grep -q '^pipeline_scheduler_step' <<<"${output}"
 }

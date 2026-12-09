@@ -104,7 +104,10 @@ fn a_skipped_item_is_done_with_a_detail() {
         StepOutcome::DoneWith(detail) => {
             assert!(!detail.is_empty());
             lists_in_order(&detail, &[("box", 8, PoseError::DegenerateNormal)]);
-            assert!(!detail.contains("cup"), "detail names the good item: {detail:?}");
+            assert!(
+                !detail.contains("cup"),
+                "detail names the good item: {detail:?}"
+            );
         }
         other => panic!("want DoneWith, got {other:?}"),
     }

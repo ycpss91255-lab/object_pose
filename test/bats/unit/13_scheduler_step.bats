@@ -233,9 +233,16 @@ import sys, yaml
 d = yaml.safe_load(open(sys.argv[1]))
 node = d["/**"]["ros__parameters"]
 keys = sys.argv[3].split(".")
+path = [node]
 for k in keys[:-1]:
-    node = node[k]
-del node[keys[-1]]
+    path.append(path[-1][k])
+del path[-1][keys[-1]]
+# An emptied parent map (scheduler.wiring) goes too: rcl rejects a param
+# file with an empty map.
+for i in range(len(keys) - 1, 0, -1):
+    if path[i]:
+        break
+    del path[i - 1][keys[i - 1]]
 yaml.safe_dump(d, open(sys.argv[2], "w"))
 ' "${params}" "${f}" "$1"
   run timeout --signal=INT --kill-after=5 30 ros2 run node_ros object_pose \
