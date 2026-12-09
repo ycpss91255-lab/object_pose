@@ -18,5 +18,4 @@ coverage/
 log/
 /deploy/
 
-# cargo output of `just build`
 /target/

@@ -1,6 +1,3 @@
-# Contract of this module for pipeline_scheduler: its ports and their
-# message types. Ports match topics.<input|output>.<port> in
-# config/object_pose.param.yaml.
 [module]
 name = "object_pose"
 

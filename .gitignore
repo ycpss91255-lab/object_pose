@@ -20,5 +20,4 @@ setup.local.toml
 log/
 /deploy/
 
-# cargo output of `just build`
 /target/
