@@ -11,6 +11,7 @@
   - `normal`＝實際使用的單位法向量（正規化並套用 `orientation.normal_facing` 之後；相機 +Z 經 `pose` 的方向旋轉後即為 `normal`）。
   - 座標系維持相機座標系；**不轉換到機器人座標**，座標轉換由下游以 tf 處理（D28）。
 - 物體資訊只來自輸入資料，程式內不寫死任何物件知識（D25）。
+- 由 pipeline_scheduler（v0.1.1）指揮：每個請求在收到排程器的 `StepCommand` ONCE、且配對到該請求的輸入後才計算並輸出，結果以 `StepStatus` 回報（見〈排程器〉）。
 
 ## 輸入輸出
 
@@ -45,15 +46,34 @@ node 名稱 `object_pose`（`ros2 run node_ros object_pose`，launch：`launch/o
 
 - 輸出順序與輸入相同。
 - 跳過失敗項：某項失敗只跳過該項，其他項照樣輸出（盡量輸出能算的部分，D38）。被跳過的項目（`prompt_name`、`instance_id`、錯誤）寫進 log（info）。
-- 只有**全部項目都失敗**，或**沒有任何項目**（空輸入）時，整個請求才是 FAILED：不送任何訊息，並寫一則 warning log。
+- 只有**全部項目都失敗**，或**沒有任何項目**（空輸入）時，整個請求才是 FAILED：不送任何訊息，並寫一則 warning log（列出每個失敗項目）。
+- 只在排程器的 `StepCommand` ONCE 配對到輸入時才輸出；沒有對應指令的輸入不會輸出（見〈排程器〉）。
 - 核心 `compute_pose_array` 回傳 `Result<PoseArrayOutput, ArrayError>`：
   - `Ok(PoseArrayOutput { poses, skipped })`：`poses` 為成功項（依輸入順序，各項等於該項的 `compute_pose` 結果）；`skipped` 為失敗項的 `SkippedItem`（`index`、`prompt_name`、`instance_id`、`error`，依輸入順序），可為空。
   - `Err(ArrayError::NoItems)`：空輸入。
   - `Err(ArrayError::AllFailed { skipped })`：全部失敗，`skipped` 含所有項目。
 
-### 排程器接點
+### 排程器
 
-外層把每個請求的結果整理成 `StepReport`（`node_ros::step`）：`Succeeded { skipped }`（已輸出，`skipped` 為被跳過的項目）或 `Failed { reason }`（未輸出）。排程器整合套件（pipeline_scheduler#2 第二刀）尚未完成，目前 `StepReport` 只寫進 log；之後由整合套件轉成 StepStatus（被跳過的項目放在 `detail`，格式由外層決定）。
+node 用 pipeline_scheduler v0.1.1 的整合套件 `pipeline_scheduler_step`（Cargo git 依賴，tag v0.1.1；契約見 pipeline_scheduler 的 `doc/contract.md` 第 5 章）。
+
+- 訂閱 `<scheduler.node>/step_command`、`<scheduler.node>/wiring`，發布 `<scheduler.node>/step_status`（型別來自 `pipeline_scheduler_msgs`）。`step` 不等於 `scheduler.step` 的指令忽略。
+- 輸入 port `geometry` 以 `header.request_id` 配對（`paired_input`）；輸出 port `pose` 由套件建立，接線公告（`Wiring`）可改它們的 topic（`scheduler.wiring.enabled`）。
+- `ONCE`：套件收到即回報 `STARTED`；該請求的 `ObjectGeometryArray` 到齊後（先到或後到都可，最多保留 `scheduler.input_buffer` 個 request_id）node 算一次並結束該請求：
+
+| 結果 | 輸出 | `StepStatus` |
+|---|---|---|
+| 每項都算出姿態 | `ObjectPoseArray` | `DONE`，detail 空 |
+| 部分項目被跳過 | `ObjectPoseArray`（成功項） | `DONE`，detail `skipped: ` 加每個被跳過項目的 `prompt_name`、`instance_id`、錯誤 |
+| 全部失敗 | 不輸出 | `FAILED`，detail `all <n> items failed: ` 加每個失敗項目 |
+| 沒有項目 | 不輸出 | `FAILED`，detail `no items` |
+| 發布失敗 | — | `FAILED`，detail `output 'pose': publish failed: …` |
+
+- 輸入在 `StepCommand.timeout_ms` 內沒到：套件回報 `FAILED`（`input 'geometry' for request <id> did not arrive`），不計算。
+- `CONTINUOUS`：node 不做持續處理（未註冊 `on_continuous`），套件照樣回報 `STARTED`／`DONE`。
+- 沒有排程器指令時 node 不輸出任何訊息。
+
+外層把每個請求的結果整理成 `StepReport`（`node_ros::step`），再由 `step_outcome` 轉成上表的 `StepOutcome`（`Done`／`DoneWith`／`Failed`）。
 
 ## 參數
 
@@ -62,8 +82,12 @@ node 名稱 `object_pose`（`ros2 run node_ros object_pose`，launch：`launch/o
 | `orientation.method` | `normal_reference_x`｜`shortest_arc` | `normal_reference_x` |
 | `orientation.normal_facing` | `toward_camera`｜`away_from_camera`｜`as_given` | `toward_camera` |
 | `min_points` | 正整數 | `3` |
+| `scheduler.step` | 排程器 config 的 `[[step]].name` | `object_pose` |
+| `scheduler.node` | 排程器 node 的絕對名稱（不以 `/` 結尾） | `/vision/pipeline_scheduler` |
+| `scheduler.wiring.enabled` | `true`｜`false`（是否套用接線公告） | `true` |
+| `scheduler.input_buffer` | 正整數（每個配對輸入 port 保留的 request_id 數） | `8` |
 
-預設值只在參數檔 `config/object_pose.param.yaml`，並以 `schema/object_pose.schema.json` 驗證（D50）；程式內不寫預設值，核心的 `PoseConfig` 沒有 `Default`，缺少或不合法時 node 以非 0 結束並寫出參數名稱。
+部署時通常以部署參數檔設定 `scheduler.step`、`scheduler.node`。預設值只在參數檔 `config/object_pose.param.yaml`，並以 `schema/object_pose.schema.json` 驗證（D50）；程式內不寫預設值，核心的 `PoseConfig` 沒有 `Default`，缺少或不合法時 node 以非 0 結束並寫出參數名稱（`scheduler.*` 由 `StepNode::new` 檢查）。
 
 參數分層：repo 參數檔 < 部署參數檔（launch 參數 `deploy_param_file`）< `-p`。topic 與 QoS 參數見〈輸入輸出〉。
 
@@ -92,7 +116,7 @@ node 名稱 `object_pose`（`ros2 run node_ros object_pose`，launch：`launch/o
 
 ## 失敗
 
-以下情況該項失敗（核心 `compute_pose` 回傳 `PoseError`；外層的回報方式依 pipeline_scheduler#2）。請求中失敗的項目會被跳過，只有全部項目失敗或沒有項目時整個請求才 FAILED（見〈輸入輸出〉）。單項的檢查順序如下：
+以下情況該項失敗（核心 `compute_pose` 回傳 `PoseError`；外層的回報見〈排程器〉）。請求中失敗的項目會被跳過，只有全部項目失敗或沒有項目時整個請求才 FAILED（見〈輸入輸出〉）。單項的檢查順序如下：
 
 | 情況 | `PoseError` |
 |---|---|
@@ -113,7 +137,9 @@ node 名稱 `object_pose`（`ros2 run node_ros object_pose`，launch：`launch/o
 | `just lint` | 在 devel 映像裡跑 `cargo fmt --check` 和 `cargo clippy`（警告視為錯誤） |
 | `just docker run` | 進入 devel 容器的互動 shell（ROS 與介面套件已 source） |
 
-介面套件 `vision_interfaces` 固定在 tag v0.1.0，寫在 `interfaces.repos`（vcstool 格式）。Dockerfile 的 `interfaces` stage 用 `vcs import` 取得原始碼並以 colcon 建置到 `/opt/interfaces_ws/install`（映像裡的 rosidl_generator_rs 產生 Rust 型別），devel 映像複製這棵 install tree；`just` 指令與容器的 entrypoint 都會 source 它，程式裡以 `use ros_env::vision_interfaces;` 使用。要換版本就改 `interfaces.repos` 的 `version`。
+介面套件寫在 `interfaces.repos`（vcstool 格式），各自固定 tag：`vision_interfaces` v0.1.0、`pipeline_scheduler_msgs` v0.1.1（pipeline_scheduler repo，只建置這個介面套件）。Dockerfile 的 `interfaces` stage 用 `vcs import` 取得原始碼並以 colcon 只建置 `interfaces.repos` 列出的套件到 `/opt/interfaces_ws/install`（映像裡的 rosidl_generator_rs 產生 Rust 型別），devel 映像複製這棵 install tree；`just` 指令與容器的 entrypoint 都會 source 它，程式裡以 `use ros_env::vision_interfaces;` 使用。要換版本就改 `interfaces.repos` 的 `version`（`pipeline_scheduler_msgs` 要和 `Cargo.toml` 的 `pipeline_scheduler_step` tag 一致）。
+
+Cargo 依賴（含 git 依賴 `pipeline_scheduler_step`）由 devel 映像預先 `cargo fetch`，`just test` 離線執行；改了依賴要先在有網路的容器裡更新 `Cargo.lock`。
 
 在 devel 容器裡用 colcon 建置與執行（建在 repo 外面的 workspace）：
 

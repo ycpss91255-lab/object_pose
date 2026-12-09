@@ -20,3 +20,6 @@ libc = "0.2"
 log = { version = "0.4", features = ["std"] }
 # Generated interface crates of the sourced ROS install (std_msgs, ...).
 ros-env = "0.3"
+# Integration crate of the pipeline scheduler (StepCommand / StepStatus /
+# Wiring), pinned by tag; the devel image pre-fetches it (cargo fetch).
+pipeline_scheduler_step = { git = "https://github.com/ycpss91255-lab/pipeline_scheduler", tag = "v0.1.1" }

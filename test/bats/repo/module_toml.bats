@@ -88,3 +88,33 @@ param_ports() {
   [ -n "${m}" ]
   [ "${m}" = "${p}" ]
 }
+
+# --- pipeline_scheduler v0.1.1 contract, chapter 2 -----------------------------
+
+@test "contract 2: every port's type is <pkg>/msg/<Type> (three non-empty parts)" {
+  require_module
+  local t
+  while IFS= read -r t; do
+    echo "type=[${t}]"
+    [[ "${t}" =~ ^[^/]+/msg/[^/]+$ ]] || { echo "bad type ${t}"; return 1; }
+  done < <(yq -p toml -oy '(.inputs // []) + (.outputs // []) | .[].type' "${MOD}")
+}
+
+@test "contract 2: port names are non-empty and unique across inputs and outputs" {
+  require_module
+  local ports
+  ports="$(yq -p toml -oy '(.inputs // []) + (.outputs // []) | .[].port' "${MOD}")"
+  echo "ports: ${ports//$'\n'/ }"
+  if grep -qx '' <<<"${ports}"; then echo "empty port name"; return 1; fi
+  [ -z "$(sort <<<"${ports}" | uniq -d)" ]
+}
+
+@test "contract 2: no unknown keys ([module] name; ports port and type only)" {
+  require_module
+  run yq -p toml -oy '.module | keys | join(" ")' "${MOD}"
+  echo "[module]: ${output}"
+  [ "${output}" = name ]
+  run yq -p toml -oy '(.inputs // []) + (.outputs // []) | .[] | keys | sort | join(" ")' "${MOD}"
+  echo "port keys: ${output//$'\n'/ | }"
+  [ -z "$(grep -vx 'port type' <<<"${output}")" ]
+}

@@ -29,3 +29,16 @@
       normal_facing: toward_camera
     # Items fitted from fewer points are skipped (TooFewPoints).
     min_points: 3
+    # pipeline_scheduler integration (pipeline_scheduler v0.1.1, contract
+    # chapter 5): every value is mandatory and comes from the param file.
+    # Deployments set scheduler.step / scheduler.node.
+    scheduler:
+      # This node's step name ([[step]].name of the scheduler config).
+      step: object_pose
+      # Full name of the scheduler node (absolute, no trailing /).
+      node: /vision/pipeline_scheduler
+      # Apply the scheduler's Wiring announcement (layer 4).
+      wiring:
+        enabled: true
+      # Request ids kept per paired input port (> 0).
+      input_buffer: 8
