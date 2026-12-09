@@ -1,22 +1,4 @@
 #!/usr/bin/env bats
-# object_pose#1: the node `object_pose`, end to end (renamed from the
-# template's example node ros_node).
-#
-# Structure under test (set by the repo lead):
-#   - node `object_pose`: the bin target of the ros crate (ros/src/main.rs,
-#     Cargo package node_ros). It subscribes ~/input/geometry and publishes
-#     ~/output/pose; the processing lives in node_core. Every parameter
-#     (e.g. min_points) is mandatory, with no default in code.
-#   - ROS package node_ros: ros/package.xml, built with colcon
-#     (colcon-ros-cargo), runnable as `ros2 run node_ros object_pose`.
-#   - config/object_pose.param.yaml, schema/object_pose.schema.json and
-#     launch/object_pose.launch.xml live at the repo root and are installed to
-#     share/node_ros/{config,schema,launch}/ (how is up to the
-#     implementation; only the result is checked).
-#
-# Build, node start/stop and topic helpers: node_helper.bash (the repo is
-# colcon-built once per container run from a writable copy; each node test
-# has its own ROS_DOMAIN_ID and stops the node in teardown).
 
 setup_file() {
   load test_helper
@@ -33,8 +15,6 @@ setup() {
 teardown() {
   node_teardown
 }
-
-# --- build and install -------------------------------------------------------
 
 @test "colcon builds the repo: ROS package node_ros with executable object_pose" {
   require_build
@@ -77,8 +57,6 @@ sys.exit("no package node_ros")
   done
 }
 
-# --- running node ------------------------------------------------------------
-
 @test "ros2 launch (namespace /t): /t/object_pose subscribes input/geometry, publishes output/pose" {
   start_launch
   wait_for_endpoints
@@ -98,8 +76,6 @@ sys.exit("no package node_ros")
   [ "${tin}" = vision_interfaces/msg/ObjectGeometryArray ]
   [ "${tout}" = vision_interfaces/msg/ObjectPoseArray ]
 }
-
-# --- processing (test/bats/unit/pose_probe.py cases) ---------------------------
 
 @test "ros2 launch: a good and a NaN-plane item give one ObjectPoseArray with the same header and only the good item" {
   start_launch
@@ -191,7 +167,6 @@ assert close(rot_z(p["orientation"]), [0.0, 0.0, 1.0]), rot_z(p["orientation"])
   require_build
   local params names
   params="$(repo_params)"
-  # Every parameter the repo file sets (dotted names); the log must name one.
   names="$(python3 -c '
 import sys, yaml
 def walk(d, pre):
@@ -230,10 +205,6 @@ yaml.safe_dump(d, open(sys.argv[2], "w"))
   [ "${status}" -ne 124 ] && [ "${status}" -ne 137 ] || { echo "node did not exit by itself (timeout: exit ${status})"; false; }
   grep -qF 'min_points' <<<"${output}"
 }
-
-# --- repo param file vs schema (gate) -----------------------------------------
-# In this suite, not test/bats/repo: param_schema.sh needs PyYAML and
-# jsonschema, which the devel-test image has and the test-tools image lacks.
 
 @test "repo root has config/object_pose.param.yaml and schema/object_pose.schema.json" {
   [ -f "${RS_SRC}/config/object_pose.param.yaml" ] || { echo "missing config/object_pose.param.yaml"; false; }

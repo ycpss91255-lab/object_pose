@@ -1,11 +1,4 @@
 #!/usr/bin/env bats
-# object_pose#1, scheduler integration: the node_ros crate depends on the
-# integration crate pipeline_scheduler_step (pipeline_scheduler's step/),
-# pinned by git tag v0.1.1 -- through the workspace's
-# [workspace.dependencies] or directly in ros/Cargo.toml -- and Cargo.lock
-# records it from that tag (the image pre-fetches it, so `cargo --locked`
-# builds offline; checked by 08_cargo_test and the colcon build of 06).
-# Test-tools image, repo mounted read-only.
 
 setup() {
   load test_helper
@@ -14,8 +7,6 @@ setup() {
   LOCK="${RS_SRC}/Cargo.lock"
 }
 
-# The dependency table of pipeline_scheduler_step as node_ros resolves it
-# (the workspace entry when ros/Cargo.toml says workspace = true), as JSON.
 dep_spec() {
   local ros
   ros="$(yq -p toml -oj '.dependencies.pipeline_scheduler_step // null' "${ROS_TOML}")"

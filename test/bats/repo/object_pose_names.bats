@@ -1,8 +1,4 @@
 #!/usr/bin/env bats
-# object_pose#1: the template's example node and repo name become
-# object_pose (template README, "從範本建立 node repo"). Test-tools image,
-# repo mounted read-only. The colcon build / install / ros2 run checks of
-# the new names are in test/bats/unit/06_example_node.bats.
 
 setup() {
   load test_helper
@@ -12,8 +8,6 @@ setup() {
 BUILD_WORKER_SEL='.jobs | to_entries | map(select((.value.uses // "") | test("^ycpss91255-lab/base/\\.github/workflows/build-worker\\.ya?ml@")))'
 RELEASE_WORKER_SEL='.jobs | to_entries | map(select((.value.uses // "") | test("^ycpss91255-lab/base/\\.github/workflows/release-worker\\.ya?ml@")))'
 PUBLISH_WORKER_SEL='.jobs | to_entries | map(select((.value.uses // "") | test("^ycpss91255-lab/base/\\.github/workflows/publish-worker\\.ya?ml@")))'
-
-# --- setup.toml ----------------------------------------------------------------
 
 @test "setup.toml: the first image rule is string:object_pose" {
   run yq -p toml -oy '.image.rules[0].rule' "${RS_SRC}/setup.toml"
@@ -26,8 +20,6 @@ PUBLISH_WORKER_SEL='.jobs | to_entries | map(select((.value.uses // "") | test("
   echo "${output}"
   [ -z "$(grep -F ros_node-rs <<<"${output}" || true)" ]
 }
-
-# --- CI workflow -----------------------------------------------------------------
 
 @test "main.yaml: every build-worker call has image_name object_pose" {
   local jobs job n=0
@@ -69,8 +61,6 @@ PUBLISH_WORKER_SEL='.jobs | to_entries | map(select((.value.uses // "") | test("
   done < <(rs_workflow_files)
 }
 
-# --- ros/ package ----------------------------------------------------------------
-
 @test "ros/Cargo.toml: the node's bin target is named object_pose (no ros_node)" {
   run yq -p toml -oy '.bin[].name' "${RS_SRC}/ros/Cargo.toml"
   echo "bin targets: ${output//$'\n'/ }"
@@ -88,8 +78,6 @@ PUBLISH_WORKER_SEL='.jobs | to_entries | map(select((.value.uses // "") | test("
 @test "ros/share/config has no ros_node.param.yaml" {
   [ ! -e "${RS_SRC}/ros/share/config/ros_node.param.yaml" ] && [ ! -L "${RS_SRC}/ros/share/config/ros_node.param.yaml" ]
 }
-
-# --- launch file -----------------------------------------------------------------
 
 @test "launch/object_pose.launch.xml runs exec/name object_pose with the object_pose param file" {
   local lf="${RS_SRC}/launch/object_pose.launch.xml"

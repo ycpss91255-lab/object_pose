@@ -1,7 +1,3 @@
-//! Integration tests for `node_core::compute_pose_array` (issue #1):
-//! failing items are skipped and listed; the step fails only when there are
-//! no items or every item fails.
-
 use node_core::{
     compute_pose, compute_pose_array, ArrayError, Geometry, GeometryItem, NormalFacing,
     OrientationMethod, Plane, PoseArrayOutput, PoseConfig, PoseError, SkippedItem, Vec3,

@@ -1,8 +1,4 @@
 #!/usr/bin/env bats
-# object_pose#1: the devel image provides vision_interfaces v0.1.0 (pinned
-# in interfaces.repos, built from source in the colcon workspace), with the
-# messages object_pose uses, for Rust (rosidl_generator_rs, through
-# ros-env) and Python (the specs' topic driver pose_probe.py).
 
 setup() {
   load test_helper
@@ -44,12 +40,6 @@ setup() {
   [ "${status}" -eq 0 ]
   [ -n "${output}" ]
 }
-
-# --- pipeline_scheduler_msgs v0.1.1 (scheduler integration) ------------------
-# Pinned in interfaces.repos next to vision_interfaces. Its package.xml
-# says 0.1.0 at the tag v0.1.1 (the messages did not change between the
-# tags), so the pin itself is checked in test/bats/repo/interfaces.bats;
-# here: the package is installed with the contract's messages and fields.
 
 @test "ros2 pkg prefix pipeline_scheduler_msgs succeeds" {
   run ros2 pkg prefix pipeline_scheduler_msgs

@@ -1,9 +1,4 @@
 #!/usr/bin/env bats
-# object_pose#1: module.toml at the repo root, in the format of the
-# pipeline_scheduler contract crate: [module] name, [[inputs]] /
-# [[outputs]] with port and type, no request_params. Its ports must be the
-# ports of the repo param file's topics (topics.input.<port>,
-# topics.output.<port>). Test-tools image, repo mounted read-only.
 
 setup() {
   load test_helper
@@ -15,12 +10,10 @@ require_module() {
   [ -f "${MOD}" ] || { echo "missing module.toml"; return 1; }
 }
 
-# Sorted ports of module.toml's [[inputs]] or [[outputs]].
 module_ports() {
   yq -p toml -oy ".$1 // [] | .[].port" "${MOD}" | sort
 }
 
-# Sorted ports under topics.<input|output> of the repo param file.
 param_ports() {
   yq -oy ".\"/**\".ros__parameters.topics.$1 // {} | keys | .[]" "${CONFIG}" | sort
 }
@@ -88,8 +81,6 @@ param_ports() {
   [ -n "${m}" ]
   [ "${m}" = "${p}" ]
 }
-
-# --- pipeline_scheduler v0.1.1 contract, chapter 2 -----------------------------
 
 @test "contract 2: every port's type is <pkg>/msg/<Type> (three non-empty parts)" {
   require_module

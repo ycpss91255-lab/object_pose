@@ -1,38 +1,4 @@
 #!/usr/bin/env python3
-"""Drive the object_pose node over its topics (object_pose#1 specs).
-
-Usage: pose_probe.py <in topic> <out topic> <case> <count> <listen s>
-                     --sched <scheduler node> --step <step>
-                     [--id-prefix <p>] [--status-out <file>]
-                     [--command-step <step>] [--no-command]
-
-The node runs under the scheduler integration (pipeline_scheduler v0.1.1,
-contract 1.2 / 1.3 / 5): it computes only when a StepCommand ONCE for its
-step (parameter scheduler.step) arrives on <scheduler node>/step_command,
-with the ObjectGeometryArray of the same request_id, and reports on
-<scheduler node>/step_status.
-
-Waits (up to 30 s) until the node's data subscription and step_command
-subscription match, then sends request <count> times at 10 Hz: a
-StepCommand ONCE (step <step>, or --command-step; none with --no-command,
-timeout_ms 5000), then the ObjectGeometryArray of <case> with the same
-request_id (<id prefix>-<n>, n from 1; default prefix "req"). count 0: one
-request <id prefix>-1, its ObjectGeometryArray repeated every 0.5 s until
-the first output arrives. Listens on <out topic> for <listen s> seconds after
-the last publish (count 0: until the first output and a DONE / FAILED for
-the request, or the timeout) and prints each received ObjectPoseArray as
-one JSON line. Every StepStatus received on <scheduler node>/step_status
-goes to --status-out as one JSON line (request_id, step, state, detail,
-duration_ms). Exit 0 after listening; 2 if a subscription never matched.
-
-Cases (camera frame, metres; header <request_id> / 12 s 34 ns / camera):
-  mixed    cup#7: centroid (0.1, 0.2, 1.0), 10x2 points, plane (0, 0, -1, 1)
-           box#8: centroid (0, 0, 1), 10x1 points, plane NaN (not computed)
-  good     cup#7 only
-  tilted   tilt#1: centroid (0, 0, 1), 10x1 points, plane (0.6, 0, -0.8, 1)
-  all_bad  box#8 and bag#9, both with a NaN plane
-  empty    no geometries
-"""
 
 import argparse
 import json
@@ -154,7 +120,6 @@ def main():
     got = []
     statuses = []
     node.create_subscription(ObjectPoseArray, a.out_topic, got.append, qos(10))
-    # contract 1.5: step_command keep last 10, step_status keep last 100.
     node.create_subscription(StepStatus, status_topic, statuses.append, qos(100))
     pub = node.create_publisher(ObjectGeometryArray, a.in_topic, qos(10))
     cmd = node.create_publisher(StepCommand, command_topic, qos(10))
@@ -182,7 +147,7 @@ def main():
             )
             return 2
         rclpy.spin_once(node, timeout_sec=0.1)
-    time.sleep(0.5)  # let the output / status subscriptions match too
+    time.sleep(0.5)
 
     def command(request_id):
         if a.no_command:

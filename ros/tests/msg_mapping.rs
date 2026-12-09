@@ -1,16 +1,3 @@
-//! object_pose#1: the vision_interfaces message <-> node_core mapping is a
-//! set of pure functions (node_ros::mapping), testable without a ROS graph.
-//!
-//! - `geometry_item(&ObjectGeometry) -> GeometryItem`:
-//!   point_count = points.width * points.height,
-//!   plane.normal = coef[0..3], plane.distance = coef[3],
-//!   centroid, prompt_name, instance_id passed through.
-//! - `geometry_items(&ObjectGeometryArray) -> Vec<GeometryItem>`, in order.
-//! - `object_pose(&PoseItem) -> ObjectPose`: prompt_name, instance_id,
-//!   pose (position, orientation x/y/z/w) and normal.
-//! - `pose_array(&RequestHeader, &[PoseItem]) -> ObjectPoseArray`: the
-//!   header unchanged, one ObjectPose per item, in order.
-
 use node_core::{Geometry, GeometryItem, Plane, Pose, PoseItem, Quaternion, Vec3};
 use node_ros::mapping::{geometry_item, geometry_items, object_pose, pose_array};
 use ros_env::builtin_interfaces::msg::Time;
@@ -117,7 +104,6 @@ fn point_count_is_width_times_height() {
 
 #[test]
 fn point_count_does_not_overflow_u32() {
-    // 70000 * 70000 > u32::MAX: the product is taken in usize.
     let g = geometry(
         "a",
         1,
@@ -130,7 +116,6 @@ fn point_count_does_not_overflow_u32() {
 
 #[test]
 fn nan_plane_is_passed_through_as_nan() {
-    // Plane not computed upstream: coef all NaN; the core decides it fails.
     let g = geometry("box", 8, [0.0, 0.0, 1.0], (10, 1), [f64::NAN; 4]);
     let p = geometry_item(&g).geometry.plane;
     assert!(p.normal.x.is_nan() && p.normal.y.is_nan() && p.normal.z.is_nan());
@@ -193,7 +178,6 @@ fn object_pose_maps_every_field() {
 
 #[test]
 fn object_pose_keeps_quaternion_component_order() {
-    // Distinct values catch a swapped x/y/z/w.
     let item = pose_item("q", 1, [0.0; 3], [0.1, 0.2, 0.3, 0.9], [0.0, 0.0, 1.0]);
     let o = object_pose(&item).pose.orientation;
     assert_eq!((o.x, o.y, o.z, o.w), (0.1, 0.2, 0.3, 0.9));

@@ -1,10 +1,4 @@
 #!/usr/bin/env bats
-# object_pose#1: vision_interfaces is pinned to tag v0.1.0 and provided as
-# source in the colcon workspace (template README, "介面套件"). The pin is
-# a vcstool file at the repo root, interfaces.repos; the ROS package
-# node_ros depends on vision_interfaces. Test-tools image, repo mounted
-# read-only. The installed package is checked in
-# test/bats/unit/12_interfaces.bats.
 
 setup() {
   load test_helper
@@ -42,11 +36,6 @@ require_repos() {
   echo "depends: ${output//$'\n'/ }"
   grep -qx vision_interfaces <<<"${output}"
 }
-
-# --- pipeline_scheduler_msgs (scheduler integration) -------------------------
-# The messages of the pipeline_scheduler contract (StepCommand, StepStatus,
-# Wiring) come from pipeline_scheduler_msgs at the tag v0.1.1, pinned next
-# to vision_interfaces (the template will standardise this, ros_node-rs#9).
 
 @test "interfaces.repos: pipeline_scheduler_msgs is a git repository of ycpss91255-lab/pipeline_scheduler" {
   require_repos

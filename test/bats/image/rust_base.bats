@@ -1,9 +1,4 @@
 #!/usr/bin/env bats
-# ros_node-rs#1 follow-up (shared image): a `rust-base` stage that
-# downstream repos (e.g. interface packages) can `FROM`. It carries ROS 2
-# + the Rust toolchain + Rust interface bindings + the colcon cargo
-# plugins, and nothing per-user: no image user, no entrypoint, ends as
-# root -- each consumer adds its own user layer and entrypoint.
 
 load test_helper
 
@@ -29,8 +24,6 @@ setup_file() {
 }
 
 @test "rust-base has no entrypoint (Config.Entrypoint empty)" {
-  # ros:<distro> images set ENTRYPOINT ["/ros_entrypoint.sh"]; rust-base
-  # must clear it as well as not adding base's orchestrator.
   run docker image inspect -f '{{json .Config.Entrypoint}}' "${RUST_BASE_TAG}"
   echo "Config.Entrypoint=${output}"
   [ "${status}" -eq 0 ]
@@ -46,7 +39,6 @@ setup_file() {
 }
 
 @test "rust-base: /etc/passwd has no account with uid >= 1000 (no host account baked in)" {
-  # nobody (65534) ships with the distro and is the one allowed exception.
   run rs_in "${RUST_BASE_TAG}" -- \
     'awk -F: "\$3 >= 1000 && \$1 != \"nobody\" {print}" /etc/passwd'
   echo "accounts with uid >= 1000: ${output:-<none>}"
@@ -75,7 +67,7 @@ setup_file() {
 }
 
 @test "rust-base: colcon recognises ament_cargo packages (colcon-ros-cargo)" {
-  # shellcheck disable=SC2016 # expanded in the container
+  # shellcheck disable=SC2016
   run rs_in "${RUST_BASE_TAG}" -- '
     d="$(mktemp -d)" && mkdir -p "${d}/p/src" &&
     printf "%s\n" "<?xml version=\"1.0\"?>" "<package format=\"3\"><name>p</name><version>0.0.0</version>" \
@@ -96,7 +88,7 @@ setup_file() {
 }
 
 @test "rust-base: any uid can write the Cargo registry under CARGO_HOME" {
-  # shellcheck disable=SC2016 # expanded in the container
+  # shellcheck disable=SC2016
   run rs_in "${RUST_BASE_TAG}" --user 4242:4242 -e HOME=/tmp -- '
     echo "CARGO_HOME=${CARGO_HOME:-<unset>}"; [ -n "${CARGO_HOME:-}" ] &&
     mkdir -p "${CARGO_HOME}/registry/spec-4242" &&

@@ -1,8 +1,4 @@
 #!/usr/bin/env bats
-# Issue #1, second slice, step 1: repo-level checks of the example node
-# (test-tools image, repo mounted read-only). The end-to-end checks and the
-# param file vs schema check run in test/bats/unit/06_example_node.bats
-# (they need ROS / PyYAML + jsonschema).
 
 setup() {
   load test_helper

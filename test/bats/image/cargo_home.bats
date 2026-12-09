@@ -1,23 +1,4 @@
 #!/usr/bin/env bats
-# ros_node-rs#1 shared image: CARGO_HOME is shared by every uid a consumer
-# runs as, so only the parts cargo must write are open to them.
-#
-#   CARGO_HOME/            root, 0755: no uid can add files at the top
-#                          (no config.toml planted for the next user), nor
-#                          rename bin/ or env
-#   CARGO_HOME/bin/        root, not writable: the toolchain proxies and
-#                          cargo-ament-build cannot be replaced
-#   CARGO_HOME/env         not writable by any uid (it is sourced)
-#   registry/, git/        writable by any uid (crate downloads)
-#
-# And cargo still works fully for any uid: locks, registry writes and the
-# .global-cache last-use db (cargo only WARNS when it cannot save it, so
-# the probe fails on any `warning:` line). Both rust-base (what consumers
-# FROM) and devel are checked.
-#
-# Also: rust-base sets CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback,
-# so a downstream colcon build with no Cargo.lock resolves crates that
-# support the image's Rust.
 
 load test_helper
 
@@ -25,25 +6,20 @@ RUST_BASE_TAG="${RS_SPEC_REPO}:rust-base"
 DEVEL_TAG="${RS_SPEC_REPO}:devel-foreign-host"
 
 setup_file() {
-  # Same tags and args as rust_base.bats / devel.bats: cache hits.
   rs_build_once rust-base "${RUST_BASE_TAG}"
   rs_build_once devel "${DEVEL_TAG}" \
     --build-arg USER_NAME=hostperson --build-arg USER_GROUP=hostperson \
     --build-arg USER_UID=4321 --build-arg USER_GID=4321
 }
 
-# "<owner> <octal mode>" of a path under CARGO_HOME ("." = CARGO_HOME).
 cargo_home_stat() {
-  # shellcheck disable=SC2016 # expanded in the container
+  # shellcheck disable=SC2016
   rs_in "$1" -- 'stat -c "%U %a" "${CARGO_HOME}/'"$2"'"'
 }
 
-# Runs <snippet> as uid 4242 and prints what it was allowed to do.
 as_4242() {
   rs_in "$1" --user 4242:4242 -e HOME=/tmp -- "$2"
 }
-
-# ---- (A) resolver fallback ------------------------------------------------
 
 @test "rust-base: ENV CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback" {
   run docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "${RUST_BASE_TAG}"
@@ -52,8 +28,6 @@ as_4242() {
   grep -qx 'CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback' <<<"${output}"
 }
 
-# ---- (B) CARGO_HOME top level ---------------------------------------------
-
 check_top_owned_755() {
   run cargo_home_stat "$1" .
   echo "CARGO_HOME: ${output}"
@@ -61,7 +35,7 @@ check_top_owned_755() {
   [ "${output}" = "root 755" ]
 }
 
-# shellcheck disable=SC2016 # expanded in the container
+# shellcheck disable=SC2016
 TOP_WRITES='
   # { ...; } 2>/dev/null: a failed redirection is reported by the shell,
   # before a 2>/dev/null on the command itself applies.
@@ -83,14 +57,12 @@ check_top_closed() {
 @test "rust-base: any uid cannot add files, config.toml, or rename bin/env at CARGO_HOME top" { check_top_closed "${RUST_BASE_TAG}"; }
 @test "devel: any uid cannot add files, config.toml, or rename bin/env at CARGO_HOME top" { check_top_closed "${DEVEL_TAG}"; }
 
-# ---- (B) bin/ and env -----------------------------------------------------
-
 check_bin_closed() {
   run cargo_home_stat "$1" bin
   echo "bin: ${output}"
   [ "${status}" -eq 0 ]
-  [[ "${output}" =~ ^root\ [0-7]?[0-7][0145][0145]$ ]] # no group/other write
-  # shellcheck disable=SC2016 # expanded in the container
+  [[ "${output}" =~ ^root\ [0-7]?[0-7][0145][0145]$ ]]
+  # shellcheck disable=SC2016
   run as_4242 "$1" '
     { touch "${CARGO_HOME}/bin/spec-4242"; } 2>/dev/null && echo "created file in bin"
     # symlinks always show 777; their targets are checked as regular files
@@ -102,7 +74,7 @@ check_bin_closed() {
 }
 
 check_env_closed() {
-  # shellcheck disable=SC2016 # expanded in the container
+  # shellcheck disable=SC2016
   run as_4242 "$1" '
     [ -e "${CARGO_HOME}/env" ] || { echo "no env file"; exit 0; }
     [ -w "${CARGO_HOME}/env" ] && echo "env is writable"
@@ -118,10 +90,8 @@ check_env_closed() {
 @test "rust-base: CARGO_HOME/env is not writable by other uids" { check_env_closed "${RUST_BASE_TAG}"; }
 @test "devel: CARGO_HOME/env is not writable by other uids" { check_env_closed "${DEVEL_TAG}"; }
 
-# ---- (B) registry/ and git/ stay open -------------------------------------
-
 check_cache_dirs_open() {
-  # shellcheck disable=SC2016 # expanded in the container
+  # shellcheck disable=SC2016
   run as_4242 "$1" '
     for d in registry git; do
       mkdir -p "${CARGO_HOME}/${d}/spec-4242" && touch "${CARGO_HOME}/${d}/spec-4242/probe" ||
@@ -135,14 +105,10 @@ check_cache_dirs_open() {
 @test "rust-base: any uid can write under CARGO_HOME/registry and CARGO_HOME/git" { check_cache_dirs_open "${RUST_BASE_TAG}"; }
 @test "devel: any uid can write under CARGO_HOME/registry and CARGO_HOME/git" { check_cache_dirs_open "${DEVEL_TAG}"; }
 
-# ---- (B) cargo still works for any uid, without warnings ------------------
-
 check_cargo_clean() {
   run rs_cargo_probe "$1"
   echo "${output}"
   [ "${status}" -eq 0 ]
-  # e.g. "warning: failed to save last-use data ... SQLITE_READONLY_DIRECTORY"
-  # (a bare `! cmd` never fails a bats test)
   [ -z "$(grep -E '^(warning:|NOT writable:)' <<<"${output}" || true)" ]
 }
 

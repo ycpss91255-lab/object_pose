@@ -1,4 +1,3 @@
-# Repo default parameters of object_pose: every default lives here, not in code.
 /**:
   ros__parameters:
     topics:
@@ -6,7 +5,6 @@
         geometry: ~/input/geometry
       output:
         pose: ~/output/pose
-    # Between processing stages: reliable, volatile, keep last.
     qos:
       input:
         geometry:
@@ -21,24 +19,12 @@
           history: keep_last
           depth: 10
     orientation:
-      # How the orientation is derived from the plane normal:
-      # normal_reference_x | shortest_arc.
       method: normal_reference_x
-      # Which way the normal is made to point first:
-      # toward_camera | away_from_camera | as_given.
       normal_facing: toward_camera
-    # Items fitted from fewer points are skipped (TooFewPoints).
     min_points: 3
-    # pipeline_scheduler integration (pipeline_scheduler v0.1.1, contract
-    # chapter 5): every value is mandatory and comes from the param file.
-    # Deployments set scheduler.step / scheduler.node.
     scheduler:
-      # This node's step name ([[step]].name of the scheduler config).
       step: object_pose
-      # Full name of the scheduler node (absolute, no trailing /).
       node: /vision/pipeline_scheduler
-      # Apply the scheduler's Wiring announcement (layer 4).
       wiring:
         enabled: true
-      # Request ids kept per paired input port (> 0).
       input_buffer: 8
