@@ -9,6 +9,13 @@
 #
 # Each node test runs on its own ROS_DOMAIN_ID (localhost only), under a
 # timeout; node_teardown stops the node (and the launch process).
+#
+# Scheduler integration (pipeline_scheduler v0.1.1, contract 1.2 / 1.3 / 5):
+# the node computes a request only on a StepCommand ONCE for its step, so
+# exchange / send_case drive it through <SCHED_NODE>/step_command and record
+# <SCHED_NODE>/step_status. SCHED_NODE / SCHED_STEP default to the repo
+# param file's scheduler.node / scheduler.step; a test that starts the node
+# with other values (-p scheduler.node:=...) sets them to match.
 
 NODE=/t/object_pose
 IN_TOPIC=/t/object_pose/input/geometry
@@ -29,8 +36,24 @@ node_setup() {
   NODE_LOG="${BATS_TEST_TMPDIR}/node.log"
   NODE_PID=""
   PUB_PID=""
+  SCHED_NODE="$(repo_sched_param node)"
+  SCHED_STEP="$(repo_sched_param step)"
+  STATUS_FILE="${BATS_TEST_TMPDIR}/step_status.jsonl"
+  : >"${STATUS_FILE}"
+  PROBE_RUNS=0
+  LAST_PREFIX=req
   export ROS_DOMAIN_ID=$(($1 + BATS_TEST_NUMBER))
   export ROS_LOCALHOST_ONLY=1
+}
+
+# repo_sched_param <name>: scheduler.<name> of the repo param file (empty
+# when it has none).
+repo_sched_param() {
+  python3 -c '
+import sys, yaml
+p = yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"]
+print(p.get("scheduler", {}).get(sys.argv[2], ""))
+' "${RS_SRC}/config/object_pose.param.yaml" "$1" 2>/dev/null || true
 }
 
 # Call from teardown().
@@ -136,14 +159,20 @@ start_run() {
   start_node ros2 run node_ros object_pose --ros-args -r __ns:=/t "$@"
 }
 
-# Topics listed under "<section>:" of `ros2 node info`, minus the ones
-# every node has.
-node_topics() {
+# All topics listed under "<section>:" of `ros2 node info`.
+node_topics_all() {
   local section="$1" info="$2"
   awk -v want="  ${section}:" '
     /^  [A-Z][A-Za-z ]*:$/ { insec = ($0 == want); next }
     insec && /^    \// { sub(/^ +/, ""); sub(/:.*/, ""); print }
-  ' <<<"${info}" | grep -vxE '/parameter_events|/rosout' | sort
+  ' <<<"${info}" | sort
+}
+
+# The data topics under "<section>:" of `ros2 node info`: minus the ones
+# every node has and the scheduler's (<SCHED_NODE>/...).
+node_topics() {
+  node_topics_all "$@" | grep -vxE '/parameter_events|/rosout' |
+    { if [[ -n "${SCHED_NODE}" ]]; then grep -vF "${SCHED_NODE}/"; else cat; fi; } || true
 }
 
 dump_node_log() {
@@ -178,14 +207,51 @@ wait_for_endpoints() {
 # tilted, all_bad, empty -- see its docstring).
 PROBE="${BATS_TEST_DIRNAME}/pose_probe.py"
 
-# exchange <case>: publish the case's ObjectGeometryArray on the input
-# every 0.5 s until one ObjectPoseArray arrives on the output (~30 s); sets
-# RECEIVED to that message as JSON.
+# next_prefix: the request id prefix of the next probe call (call it in
+# the test's shell, not in a $(...)): req, req2, req3, ... Each call in a
+# test gets its own, so a later call never pairs with an input left from an
+# earlier one. Sets LAST_PREFIX.
+next_prefix() {
+  PROBE_RUNS=$((PROBE_RUNS + 1))
+  LAST_PREFIX=req
+  [[ "${PROBE_RUNS}" -eq 1 ]] || LAST_PREFIX="req${PROBE_RUNS}"
+}
+
+# probe <in> <out> <case> <count> <listen> [probe options...]: run
+# pose_probe.py against SCHED_NODE / SCHED_STEP with request ids
+# <LAST_PREFIX>-<n>. Its StepStatus records are appended to STATUS_FILE.
+probe() {
+  [[ -n "${SCHED_NODE}" && -n "${SCHED_STEP}" ]] || {
+    echo "no scheduler.node / scheduler.step (repo param file: node=[${SCHED_NODE}] step=[${SCHED_STEP}])" >&2
+    return 2
+  }
+  local prefix="${LAST_PREFIX}"
+  timeout --signal=INT --kill-after=5 60 python3 "${PROBE}" "$1" "$2" "$3" "$4" "$5" \
+    --sched "${SCHED_NODE}" --step "${SCHED_STEP}" --id-prefix "${prefix}" \
+    --status-out "${STATUS_FILE}" "${@:6}"
+}
+
+# statuses_of <request_id>: "<state> <detail>" per StepStatus of that
+# request on STATUS_FILE, in order (states: 1 STARTED, 2 DONE, 3 FAILED).
+statuses_of() {
+  python3 -c '
+import json, sys
+for line in open(sys.argv[1]):
+    s = json.loads(line)
+    if s["request_id"] == sys.argv[2]:
+        print(s["state"], s["detail"])
+' "${STATUS_FILE}" "$1"
+}
+
+# exchange <case> [probe options...]: send a StepCommand ONCE and publish
+# the case's ObjectGeometryArray (same request_id) on the input every 0.5 s
+# until one ObjectPoseArray arrives on the output (~30 s); sets RECEIVED to
+# that message as JSON.
 exchange() {
   local out rc=0
   wait_for_endpoints || return 1
-  out="$(timeout --signal=INT --kill-after=5 60 python3 "${PROBE}" \
-    "${IN_TOPIC}" "${OUT_TOPIC}" "$1" 0 30 2>"${BATS_TEST_TMPDIR}/probe.err")" || rc=$?
+  next_prefix
+  out="$(probe "${IN_TOPIC}" "${OUT_TOPIC}" "$1" 0 30 "${@:2}" 2>"${BATS_TEST_TMPDIR}/probe.err")" || rc=$?
   RECEIVED="$(head -n 1 <<<"${out}")"
   if [[ "${rc}" -ne 0 || -z "${RECEIVED}" ]]; then
     echo "no ObjectPoseArray on ${OUT_TOPIC} for case $1 (probe exit ${rc}):"
@@ -196,15 +262,17 @@ exchange() {
   echo "received: ${RECEIVED}"
 }
 
-# send_case <case> <count> [<listen s>]: publish the case <count> times at
+# send_case <case> <count> [<listen s> [probe options...]]: send <count>
+# requests (StepCommand ONCE + the case's ObjectGeometryArray) at
 # 10 Hz, listen <listen s> (default 3) more; sets RECEIVED_ALL to every
 # ObjectPoseArray received (one JSON per line, empty if none) and
 # RECEIVED_COUNT to their number.
 send_case() {
   local rc=0
   wait_for_endpoints || return 1
-  RECEIVED_ALL="$(timeout --signal=INT --kill-after=5 60 python3 "${PROBE}" \
-    "${IN_TOPIC}" "${OUT_TOPIC}" "$1" "$2" "${3:-3}" 2>"${BATS_TEST_TMPDIR}/probe.err")" || rc=$?
+  next_prefix
+  RECEIVED_ALL="$(probe "${IN_TOPIC}" "${OUT_TOPIC}" "$1" "$2" "${3:-3}" "${@:4}" \
+    2>"${BATS_TEST_TMPDIR}/probe.err")" || rc=$?
   if [[ "${rc}" -ne 0 ]]; then
     echo "pose_probe failed (exit ${rc}):"
     cat "${BATS_TEST_TMPDIR}/probe.err"
