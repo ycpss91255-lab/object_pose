@@ -7,7 +7,7 @@ use node_core::{ArrayError, PoseArrayOutput, SkippedItem};
 /// Outcome of one request.
 #[derive(Debug, Clone, PartialEq)]
 pub enum StepReport {
-    /// Poses were published; `skipped` lists the items that failed, in order.
+    /// Poses to publish; `skipped` lists the items that failed, in order.
     Succeeded { skipped: Vec<SkippedItem> },
     /// Nothing was published; `skipped` lists the failed items, in order
     /// (none when the request had no items).
