@@ -1,28 +1,4 @@
 #!/usr/bin/env bats
-# object_pose#1: the parameters of object_pose (doc/node-spec.md, "參數").
-# Every default lives in config/object_pose.param.yaml only (no default in
-# code, D50), validated by schema/object_pose.schema.json:
-#   orientation.method        enum normal_reference_x | shortest_arc,
-#                             default normal_reference_x
-#   orientation.normal_facing enum toward_camera | away_from_camera |
-#                             as_given, default toward_camera
-#   min_points                integer >= 1, default 3
-#   topics.input.geometry     ~/input/geometry
-#   topics.output.pose        ~/output/pose
-#   qos.input.geometry / qos.output.pose: between processing stages,
-#                             reliable, volatile, keep_last, depth >= 1
-#   scheduler.step            the step this node is (pipeline_scheduler
-#                             v0.1.1 contract 1.2 / 4 / 5): non-empty string
-#   scheduler.node            the scheduler node's full name: absolute,
-#                             starts with /, does not end with / (1.5)
-#   scheduler.wiring.enabled  bool: accept the Wiring announcement (4, 8.)
-#   scheduler.input_buffer    integer > 0: request ids kept per paired
-#                             input port (5.1)
-# The four scheduler.* parameters must be set in the param file (no default
-# in code, contract 5.1, D50); deployments set scheduler.step / .node.
-# The template's example parameter processing.prefix is gone.
-# In this suite (not test/bats/repo): param_schema.sh needs PyYAML and
-# jsonschema, which the devel-test image has.
 
 setup() {
   load test_helper
@@ -36,7 +12,6 @@ require_files() {
   [ -f "${SCHEMA}" ] || { echo "missing schema/object_pose.schema.json"; return 1; }
 }
 
-# param_get <dotted.name>: the repo param file's value under /** ros__parameters.
 param_get() {
   python3 -c '
 import sys, yaml
@@ -47,8 +22,6 @@ print(v)
 ' "${CONFIG}" "$1"
 }
 
-# edited <dotted.name> [<yaml value>]: path of a copy of the repo param
-# file with that parameter set to the value, or removed when none is given.
 edited() {
   local out="${BATS_TEST_TMPDIR}/edited.param.yaml"
   python3 -c '
@@ -67,14 +40,11 @@ yaml.safe_dump(d, open(sys.argv[2], "w"))
   echo "${out}"
 }
 
-# validate <param file>: run param_schema.sh against the repo schema.
 validate() {
   run "${PS}" "$1" "${SCHEMA}"
   echo "exit=${status}"
   echo "${output}"
 }
-
-# --- files -------------------------------------------------------------------
 
 @test "config/object_pose.param.yaml and schema/object_pose.schema.json exist" {
   require_files
@@ -102,8 +72,6 @@ if ref != "#/definitions/object_pose":
     sys.exit("ros__parameters $ref is %r, want #/definitions/object_pose" % ref)
 ' "${SCHEMA}"
 }
-
-# --- defaults (repo param file) ------------------------------------------------
 
 @test "default orientation.method is normal_reference_x" {
   require_files
@@ -170,8 +138,6 @@ assert sorted(p["orientation"]) == ["method", "normal_facing"], sorted(p["orient
   [ "${status}" -eq 0 ]
 }
 
-# --- schema: required ------------------------------------------------------------
-
 @test "schema requires orientation.method, orientation.normal_facing and min_points" {
   require_files
   local n
@@ -189,8 +155,6 @@ assert sorted(p["orientation"]) == ["method", "normal_facing"], sorted(p["orient
   validate "$(edited orientation.bogus 1)"
   [ "${status}" -eq 1 ]
 }
-
-# --- schema: enums -------------------------------------------------------------
 
 @test "schema accepts every orientation.method value" {
   require_files
@@ -224,8 +188,6 @@ assert sorted(p["orientation"]) == ["method", "normal_facing"], sorted(p["orient
   grep -qF normal_facing <<<"${output}"
 }
 
-# --- schema: min_points ----------------------------------------------------------
-
 @test "schema accepts min_points 1 and 100" {
   require_files
   local v
@@ -244,8 +206,6 @@ assert sorted(p["orientation"]) == ["method", "normal_facing"], sorted(p["orient
     grep -qF min_points <<<"${output}" || { echo "violation does not name min_points"; return 1; }
   done
 }
-
-# --- scheduler.* (pipeline_scheduler v0.1.1 contract, chapter 5) --------------
 
 @test "the param file sets exactly scheduler.step, .node, .wiring.enabled, .input_buffer" {
   require_files
@@ -316,7 +276,7 @@ assert isinstance(v, int) and not isinstance(v, bool) and v > 0, repr(v)
   for f in 'scheduler.step "seg_a"' 'scheduler.node "/vision/pipeline_scheduler"' \
     'scheduler.node "/pipeline_scheduler"' 'scheduler.wiring.enabled false' \
     'scheduler.wiring.enabled true' 'scheduler.input_buffer 1' 'scheduler.input_buffer 64'; do
-    # shellcheck disable=SC2086 # name and value
+    # shellcheck disable=SC2086
     validate "$(edited ${f})"
     [ "${status}" -eq 0 ] || { echo "rejected ${f}"; return 1; }
   done

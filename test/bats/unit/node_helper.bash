@@ -1,33 +1,11 @@
-# Shared helpers for the specs that run the node object_pose
-# (06_example_node, 07_param_layers_qos). Load after test_helper.
-#
-# The repo is colcon-built once per container run from its own writable
-# copy (${RS_WS}/node_src). That copy also gets files planted under config/
-# that are not top-level *.param.yaml (a base component directory
-# config/shell/ and a stray top-level file): only the top-level
-# *.param.yaml files may end up in share/node_ros/config/ (07 checks this).
-#
-# Each node test runs on its own ROS_DOMAIN_ID (localhost only), under a
-# timeout; node_teardown stops the node (and the launch process).
-#
-# Scheduler integration (pipeline_scheduler v0.1.1, contract 1.2 / 1.3 / 5):
-# the node computes a request only on a StepCommand ONCE for its step, so
-# exchange / send_case drive it through <SCHED_NODE>/step_command and record
-# <SCHED_NODE>/step_status. SCHED_NODE / SCHED_STEP default to the repo
-# param file's scheduler.node / scheduler.step; a test that starts the node
-# with other values (-p scheduler.node:=...) sets them to match.
-
 NODE=/t/object_pose
 IN_TOPIC=/t/object_pose/input/geometry
 OUT_TOPIC=/t/object_pose/output/pose
 NODE_WS="${RS_WS}/node_ws"
 NODE_SRC="${RS_WS}/node_src"
 
-# Files planted in the build copy, relative to its root (see above).
 RS_PLANTED_CONFIG=(config/shell/x config/shell/extra.param.yaml config/notes.txt)
 
-# Call from setup(): sources the install, sets the per-test node state.
-# <domain base>: ROS_DOMAIN_ID = base + test number (one base per file).
 node_setup() {
   if [[ -f "${NODE_WS}/install/setup.bash" ]]; then
     # shellcheck disable=SC1091
@@ -46,8 +24,6 @@ node_setup() {
   export ROS_LOCALHOST_ONLY=1
 }
 
-# repo_sched_param <name>: scheduler.<name> of the repo param file (empty
-# when it has none).
 repo_sched_param() {
   python3 -c '
 import sys, yaml
@@ -56,13 +32,10 @@ print(p.get("scheduler", {}).get(sys.argv[2], ""))
 ' "${RS_SRC}/config/object_pose.param.yaml" "$1" 2>/dev/null || true
 }
 
-# Call from teardown().
 node_teardown() {
   local pid
   for pid in "${PUB_PID}" "${NODE_PID}"; do
     [[ -n "${pid}" ]] || continue
-    # GNU timeout leads its own process group: signal the whole group so
-    # `ros2 launch` and the node it started both go.
     kill -INT -- "-${pid}" 2>/dev/null || kill -INT "${pid}" 2>/dev/null || true
     for _ in 1 2 3 4 5 6 7 8 9 10; do
       kill -0 "${pid}" 2>/dev/null || break
@@ -71,12 +44,9 @@ node_teardown() {
     kill -KILL -- "-${pid}" 2>/dev/null || kill -KILL "${pid}" 2>/dev/null || true
   done
   wait 2>/dev/null || true
-  # `ros2 topic pub` has no --no-daemon and starts a ros2 daemon: stop it.
   ros2 daemon stop >/dev/null 2>&1 || true
 }
 
-# colcon build the build copy once per container run (node_ros and what it
-# depends on); records exit status and log.
 rs_node_build_once() {
   local ws="${NODE_WS}"
   if [[ ! -f "${ws}/build.status" ]]; then
@@ -102,7 +72,6 @@ rs_node_build_once() {
   fi
 }
 
-# Fail the test (with the build log) unless colcon built node_ros.
 require_build() {
   if [[ "$(cat "${NODE_WS}/build.status")" != "0" ]]; then
     echo "colcon build of node_ros failed:"
@@ -112,12 +81,10 @@ require_build() {
   [[ -f "${NODE_WS}/install/setup.bash" ]] || { echo "no install/setup.bash"; return 1; }
 }
 
-# share/node_ros of the colcon install.
 share_dir() {
   ros2 pkg prefix --share node_ros 2>/dev/null
 }
 
-# Installed repo param file (fails if missing).
 repo_params() {
   local f
   f="$(share_dir)/config/object_pose.param.yaml"
@@ -125,16 +92,11 @@ repo_params() {
   echo "${f}"
 }
 
-# start_node <cmd...>: run cmd under timeout (its own process group), in
-# the background.
 start_node() {
   timeout --signal=INT --kill-after=5 120 "$@" >"${NODE_LOG}" 2>&1 3>&- &
   NODE_PID=$!
 }
 
-# start_launch [<name>:=<value>...]: `ros2 launch` the installed
-# object_pose.launch.xml pushed into namespace /t, via a wrapper launch file
-# that passes the given launch arguments to the include.
 start_launch() {
   require_build || return 1
   local wrapper="${BATS_TEST_TMPDIR}/wrap.launch.xml" a args=""
@@ -153,13 +115,11 @@ XML
   start_node ros2 launch "${wrapper}"
 }
 
-# start_run <ros args...>: `ros2 run node_ros object_pose` in namespace /t.
 start_run() {
   require_build || return 1
   start_node ros2 run node_ros object_pose --ros-args -r __ns:=/t "$@"
 }
 
-# All topics listed under "<section>:" of `ros2 node info`.
 node_topics_all() {
   local section="$1" info="$2"
   awk -v want="  ${section}:" '
@@ -168,8 +128,6 @@ node_topics_all() {
   ' <<<"${info}" | sort
 }
 
-# The data topics under "<section>:" of `ros2 node info`: minus the ones
-# every node has and the scheduler's (<SCHED_NODE>/...).
 node_topics() {
   node_topics_all "$@" | grep -vxE '/parameter_events|/rosout' |
     { if [[ -n "${SCHED_NODE}" ]]; then grep -vF "${SCHED_NODE}/"; else cat; fi; } || true
@@ -180,8 +138,6 @@ dump_node_log() {
   cat "${NODE_LOG}"
 }
 
-# wait_for_endpoints: poll `ros2 node info /t/object_pose` until it shows a
-# subscriber and a publisher of its own (~30 s). Sets SUBS / PUBS.
 wait_for_endpoints() {
   local info=""
   SUBS="" PUBS=""
@@ -203,23 +159,14 @@ wait_for_endpoints() {
   return 1
 }
 
-# Topic driver: test/bats/unit/pose_probe.py (rclpy; cases mixed, good,
-# tilted, all_bad, empty -- see its docstring).
 PROBE="${BATS_TEST_DIRNAME}/pose_probe.py"
 
-# next_prefix: the request id prefix of the next probe call (call it in
-# the test's shell, not in a $(...)): req, req2, req3, ... Each call in a
-# test gets its own, so a later call never pairs with an input left from an
-# earlier one. Sets LAST_PREFIX.
 next_prefix() {
   PROBE_RUNS=$((PROBE_RUNS + 1))
   LAST_PREFIX=req
   [[ "${PROBE_RUNS}" -eq 1 ]] || LAST_PREFIX="req${PROBE_RUNS}"
 }
 
-# probe <in> <out> <case> <count> <listen> [probe options...]: run
-# pose_probe.py against SCHED_NODE / SCHED_STEP with request ids
-# <LAST_PREFIX>-<n>. Its StepStatus records are appended to STATUS_FILE.
 probe() {
   [[ -n "${SCHED_NODE}" && -n "${SCHED_STEP}" ]] || {
     echo "no scheduler.node / scheduler.step (repo param file: node=[${SCHED_NODE}] step=[${SCHED_STEP}])" >&2
@@ -231,8 +178,6 @@ probe() {
     --status-out "${STATUS_FILE}" "${@:6}"
 }
 
-# statuses_of <request_id>: "<state> <detail>" per StepStatus of that
-# request on STATUS_FILE, in order (states: 1 STARTED, 2 DONE, 3 FAILED).
 statuses_of() {
   python3 -c '
 import json, sys
@@ -243,10 +188,6 @@ for line in open(sys.argv[1]):
 ' "${STATUS_FILE}" "$1"
 }
 
-# exchange <case> [probe options...]: send a StepCommand ONCE and publish
-# the case's ObjectGeometryArray (same request_id) on the input every 0.5 s
-# until one ObjectPoseArray arrives on the output (~30 s); sets RECEIVED to
-# that message as JSON.
 exchange() {
   local out rc=0
   wait_for_endpoints || return 1
@@ -262,11 +203,6 @@ exchange() {
   echo "received: ${RECEIVED}"
 }
 
-# send_case <case> <count> [<listen s> [probe options...]]: send <count>
-# requests (StepCommand ONCE + the case's ObjectGeometryArray) at
-# 10 Hz, listen <listen s> (default 3) more; sets RECEIVED_ALL to every
-# ObjectPoseArray received (one JSON per line, empty if none) and
-# RECEIVED_COUNT to their number.
 send_case() {
   local rc=0
   wait_for_endpoints || return 1
@@ -283,10 +219,6 @@ send_case() {
   echo "case $1 x$2: ${RECEIVED_COUNT} ObjectPoseArray received"
 }
 
-# check_received <python>: run the Python statements with `m` = RECEIVED
-# (dict), `poses` = m["poses"], `close(a, b)` (element-wise, 1e-6) and
-# `rot_z(q)` (+Z rotated by quaternion q = [x, y, z, w]); fails on an
-# AssertionError and prints it.
 check_received() {
   python3 -c '
 import json, math, sys

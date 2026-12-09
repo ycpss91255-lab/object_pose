@@ -1,29 +1,4 @@
 #!/usr/bin/env bats
-# object_pose#1: the scheduler integration (pipeline_scheduler v0.1.1,
-# doc/contract.md chapters 1.2, 1.3, 1.5, 5; examples: test/fixtures/
-# e2e_nodes and sched_e2e at that tag).
-#
-# The node uses the integration crate pipeline_scheduler_step: it reads
-# scheduler.step / .node / .wiring.enabled / .input_buffer (mandatory, from
-# the param file), subscribes <scheduler.node>/step_command and
-# <scheduler.node>/wiring and publishes <scheduler.node>/step_status. Port
-# `geometry` is a paired input (by header.request_id), `pose` an output.
-# On a StepCommand ONCE for its step, once the ObjectGeometryArray of that
-# request_id is there, it computes the poses and ends the request:
-#   - every item good:  ObjectPoseArray published, StepStatus DONE, empty
-#                       detail
-#   - some skipped:     ObjectPoseArray published, StepStatus DONE, detail
-#                       lists each skipped item (prompt_name, instance_id,
-#                       error)
-#   - no items / every item failed: nothing published, StepStatus FAILED,
-#                       detail gives the reason and lists every failed item
-# Commands for another step are ignored; without a command the node
-# computes nothing (contract 5: requests are driven by the scheduler).
-#
-# These tests run the node with their own scheduler.node / scheduler.step
-# (-p), so they also show the values come from the parameters. Driver:
-# pose_probe.py (node_helper.bash exchange / send_case); StepStatus records
-# go to STATUS_FILE.
 
 ST_STARTED=1
 ST_DONE=2
@@ -47,21 +22,15 @@ teardown() {
   node_teardown
 }
 
-# start_sched_run [<ros args>...]: ros2 run with the repo param file and
-# this suite's scheduler.node / scheduler.step.
 start_sched_run() {
   start_run --params-file "$(repo_params)" \
     -p "scheduler.node:=${SCHED_NODE}" -p "scheduler.step:=${SCHED_STEP}" "$@"
 }
 
-# states_of <request_id>: the states of that request's StepStatus records,
-# space-separated, in order.
 states_of() {
   statuses_of "$1" | awk '{ print $1 }' | paste -sd' '
 }
 
-# detail_of <request_id> <state>: detail of that request's first record
-# with that state (may span lines).
 detail_of() {
   python3 -c '
 import json, sys
@@ -73,8 +42,6 @@ for line in open(sys.argv[1]):
 ' "${STATUS_FILE}" "$1" "$2"
 }
 
-# expect_states <request_id> <want>: the request's states are <want>
-# (space-separated); prints every record on failure.
 expect_states() {
   local got
   got="$(states_of "$1")"
@@ -83,8 +50,6 @@ expect_states() {
   cat "${STATUS_FILE}"
   [ "${got}" = "$2" ]
 }
-
-# --- endpoints ------------------------------------------------------------------
 
 @test "the node subscribes <scheduler.node>/step_command and /wiring, publishes /step_status" {
   start_sched_run
@@ -110,8 +75,6 @@ expect_states() {
     [ "${output}" = "pipeline_scheduler_msgs/msg/${t#*:}" ] || return 1
   done
 }
-
-# --- ONCE + paired input ----------------------------------------------------------
 
 @test "ONCE + the paired ObjectGeometryArray (every item good): ObjectPoseArray, then DONE with an empty detail" {
   start_sched_run
@@ -150,7 +113,6 @@ assert [(p["prompt_name"], p["instance_id"]) for p in poses] == [("cup", 7)], po
   local d
   d="$(detail_of req-1 "${ST_DONE}")"
   echo "DONE detail=[${d}]"
-  # pose_probe.py mixed: box#8 has a NaN plane (DegenerateNormal); cup#7 is good.
   grep -qF box <<<"${d}" || { echo "detail does not name box"; false; }
   grep -qw 8 <<<"${d}" || { echo "detail does not name instance 8"; false; }
   grep -qF DegenerateNormal <<<"${d}" || { echo "detail does not give the error"; false; }
@@ -165,7 +127,6 @@ assert [(p["prompt_name"], p["instance_id"]) for p in poses] == [("cup", 7)], po
   local d
   d="$(detail_of req-1 "${ST_FAILED}")"
   echo "FAILED detail=[${d}]"
-  # pose_probe.py all_bad: box#8 and bag#9, both with a NaN plane.
   grep -qF "all 2 items failed" <<<"${d}" || { echo "detail does not give the reason"; false; }
   grep -F box <<<"${d}" | grep -qw 8 || { echo "detail does not name box / 8"; false; }
   grep -F bag <<<"${d}" | grep -qw 9 || { echo "detail does not name bag / 9"; false; }
@@ -200,8 +161,6 @@ assert ids == ["req-1", "req-2", "req-3"], ids
   done
 }
 
-# --- commands it must not act on -----------------------------------------------------
-
 @test "a ONCE for another step: no StepStatus and nothing published" {
   start_sched_run
   send_case good 1 3 --command-step not_this_step
@@ -221,10 +180,6 @@ assert ids == ["req-1", "req-2", "req-3"], ids
   [ "${RECEIVED_COUNT}" -eq 1 ]
 }
 
-# --- mandatory scheduler.* parameters ------------------------------------------------
-
-# run_without <dotted.name>: ros2 run with a copy of the installed repo
-# param file lacking that parameter; sets status / output.
 run_without() {
   local params f="${BATS_TEST_TMPDIR}/no_${1//./_}.param.yaml"
   params="$(repo_params)"
@@ -249,13 +204,11 @@ yaml.safe_dump(d, open(sys.argv[2], "w"))
     --ros-args -r __ns:=/t --params-file "${f}"
 }
 
-# run_with <ros args>...: ros2 run with the repo param file and the args.
 run_with() {
   run timeout --signal=INT --kill-after=5 30 ros2 run node_ros object_pose \
     --ros-args -r __ns:=/t --params-file "$(repo_params)" "$@"
 }
 
-# exits_naming <name>: the last run exited non-zero by itself, naming it.
 exits_naming() {
   echo "exit=${status}"
   echo "${output}"
