@@ -1,19 +1,3 @@
-//! object_pose#1, scheduler integration (pipeline_scheduler v0.1.1,
-//! contract 5.1 / 5.2): how a `StepReport` ends a ONCE request
-//! (node_ros::step::step_outcome).
-//!
-//! - `Succeeded` with no skipped item -> `StepOutcome::Done`
-//!   (`StepRequest::done()`, StepStatus DONE with an empty detail).
-//! - `Succeeded` with skipped items -> `StepOutcome::DoneWith(detail)`
-//!   (`StepRequest::done_with(detail)`, StepStatus DONE): the detail lists
-//!   every skipped item, in order, with its prompt_name, instance_id and
-//!   error.
-//! - `Failed` (NoItems, AllFailed) -> `StepOutcome::Failed(reason)`
-//!   (`StepRequest::failed(reason)`, StepStatus FAILED): the reason gives
-//!   the report's reason and lists every failed item, in order, with its
-//!   prompt_name, instance_id and error. Never empty (an empty reason would
-//!   turn into the package's generic "failed").
-
 use node_core::{
     compute_pose_array, Geometry, GeometryItem, NormalFacing, OrientationMethod, Plane, PoseConfig,
     PoseError, Vec3,
@@ -74,14 +58,11 @@ fn outcome(items: &[GeometryItem]) -> StepOutcome {
     step_outcome(&step_report(&compute_pose_array(items, &cfg())))
 }
 
-/// Position of `needle` in `text`, failing with both when it is missing.
 fn at(text: &str, needle: &str) -> usize {
     text.find(needle)
         .unwrap_or_else(|| panic!("{needle:?} not in {text:?}"))
 }
 
-/// Asserts `text` names each (prompt_name, instance_id, error), in order:
-/// each prompt_name after the previous one, followed by its id and error.
 fn lists_in_order(text: &str, items: &[(&str, u32, PoseError)]) {
     let mut last = 0;
     for (prompt, id, err) in items {

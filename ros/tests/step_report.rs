@@ -1,15 +1,3 @@
-//! object_pose#1, scheduler seam: a `StepReport` built from the result of
-//! `compute_pose_array` (node_ros::step). The scheduler integration
-//! (pipeline_scheduler#2) will turn it into a StepStatus later.
-//!
-//! - `Ok` -> `StepReport::Succeeded { skipped }`: the skipped items, in
-//!   order (empty when none failed).
-//! - `Err(NoItems)` / `Err(AllFailed)` -> `StepReport::Failed { reason,
-//!   skipped }`: a reason text (for AllFailed it gives the number of failed
-//!   items) and the failed items, in order, each with prompt_name,
-//!   instance_id and error (StepStatus.detail lists them when every item
-//!   fails too). NoItems has none.
-
 use node_core::{
     compute_pose_array, ArrayError, Geometry, GeometryItem, NormalFacing, OrientationMethod, Plane,
     PoseConfig, PoseError, SkippedItem, Vec3,

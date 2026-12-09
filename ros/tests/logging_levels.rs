@@ -1,7 +1,3 @@
-//! node_ros::logging forwards `log` records to the node's ROS logger
-//! (doc/node-spec.md, "log"). Level mapping:
-//! trace/debug -> DEBUG, info -> INFO, warn -> WARN, error -> ERROR.
-
 use log::Level;
 use node_ros::logging::severity;
 use node_ros::rclrs::LogSeverity;

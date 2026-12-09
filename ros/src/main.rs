@@ -1,22 +1,3 @@
-//! Node `object_pose`, a step of the pipeline scheduler
-//! (pipeline_scheduler_step, pipeline_scheduler v0.1.1 contract 5). Port
-//! `geometry` (`~/input/geometry`, vision_interfaces/msg/ObjectGeometryArray)
-//! is paired by `header.request_id`; on a StepCommand ONCE for its step,
-//! once that request's input is there, it computes one pose per item with
-//! node_core::compute_pose_array and publishes port `pose`
-//! (`~/output/pose`, vision_interfaces/msg/ObjectPoseArray, same header).
-//! Items that fail are skipped and logged, and the request ends DONE with
-//! the skipped items in its detail; when no item gives a pose (or there is
-//! none), nothing is published, a warning is logged and the request ends
-//! FAILED with the reason and every failed item.
-//!
-//! Topic names, each port's QoS and the pose parameters
-//! (`orientation.method`, `orientation.normal_facing`, `min_points`) are
-//! mandatory parameters, as are `scheduler.step`, `scheduler.node`,
-//! `scheduler.wiring.enabled` and `scheduler.input_buffer`: their values
-//! come from config/object_pose.param.yaml (or a later layer), never from
-//! code.
-
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
@@ -46,16 +27,11 @@ fn main() -> ExitCode {
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let context = Context::default_from_env()?;
     let mut executor = context.create_basic_executor();
-    // `-p` beats both param files (repo < deployment < -p).
     let node = executor
         .create_node(NODE_NAME.arguments(node_ros::params::cli_param_args(std::env::args())))?;
-    // The core's `log` records go to this node's ROS logger (rosout).
     node_ros::logging::install(&node)?;
-    // An old ready file goes now; a new one only once initialisation is done.
     let mut readiness = node_ros::ready::Readiness::begin(&node)?;
 
-    // Every handle stays alive until spin returns: rclrs undeclares a
-    // parameter when its handle is dropped.
     let input = node_ros::topics::input(&node, "geometry")?;
     let output = node_ros::topics::output(&node, "pose")?;
     let input_qos = node_ros::qos::input(&node, "geometry")?;
@@ -84,13 +60,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             })?,
     };
 
-    // Reads scheduler.step / .node / .wiring.enabled / .input_buffer and
-    // talks to the scheduler; keep it alive while the node spins.
     let step = StepNode::new(&node)?;
     let logger = node.logger().clone();
     let publisher =
         step.output::<ObjectPoseArray>("pose", output.as_str(), output_qos.profile())?;
-    // Paired by request_id: a ONCE runs with the input of its request.
     step.paired_input::<ObjectGeometryArray, _, _>(
         "geometry",
         input.as_str(),
@@ -125,7 +98,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         if let Ok(out) = &result {
             if let Err(e) = publisher.publish(pose_array(&msg.header, &out.poses)) {
-                // A failed message must not stop the node; repeats are throttled.
                 log_error!(
                     logger.throttle(Duration::from_secs(1)),
                     "output/pose: publish failed: {e}"
@@ -141,7 +113,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    // SIGINT / SIGTERM halt the spin, so the ready file is deleted below.
     node_ros::shutdown::halt_on_signals(executor.commands().clone())?;
     readiness.ready()?;
 
@@ -150,7 +121,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// Declares the mandatory parameter `name`; the error names it.
 fn mandatory<T: ParameterVariant + 'static>(
     node: &Node,
     name: &str,
