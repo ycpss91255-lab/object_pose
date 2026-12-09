@@ -399,12 +399,21 @@ RUN /usr/local/libexec/base/apt-retry.sh 4 15 -- apt-get install -y --no-install
 WORKDIR /opt/interfaces_ws
 COPY interfaces.repos /opt/interfaces_ws/interfaces.repos
 # ROS's setup.bash dereferences unbound variables: no -u while sourcing.
+# Each repository key in interfaces.repos is the interface package to
+# build: a repo may hold more packages (pipeline_scheduler also has its
+# node and Cargo crates), and only the keys are built (--packages-select).
+# colcon does not search below a directory it takes for a package (the
+# pipeline_scheduler root is a Cargo workspace), so every package.xml
+# directory is given to it (--paths).
 RUN mkdir -p src && \
     vcs import --input interfaces.repos src && \
     set +u && \
     source "/opt/ros/${ROS_DISTRO}/setup.bash" && \
     set -u && \
-    colcon build --install-base install --event-handlers console_direct+ && \
+    mapfile -t packages < <(python3 -c 'import yaml; print("\n".join(yaml.safe_load(open("interfaces.repos"))["repositories"]))') && \
+    mapfile -t paths < <(find src -name package.xml -printf '%h\n') && \
+    colcon build --install-base install --event-handlers console_direct+ \
+        --paths "${paths[@]}" --packages-select "${packages[@]}" && \
     rm -rf build log src
 
 ############################## devel-base ##############################
@@ -539,10 +548,16 @@ COPY ros/Cargo.toml /tmp/cargo-fetch/ros/
 # Cargo rejects a manifest whose targets have no source file, so every
 # target needs an empty stub here: when you add a bin / example / bench
 # target to a crate, add its stub file to the touch list below.
+# Test fixtures depend on node_ros without this lock and resolve offline,
+# so a second fetch without the lock stores what a fresh resolution picks:
+# the git dependency's tag ref (CARGO_HOME/git) and the newest compatible
+# crates (e.g. in place of a locked crate yanked since).
 RUN mkdir -p /tmp/cargo-fetch/core/src /tmp/cargo-fetch/ros/src/bin && \
     touch /tmp/cargo-fetch/core/src/lib.rs /tmp/cargo-fetch/ros/src/lib.rs \
           /tmp/cargo-fetch/ros/src/main.rs /tmp/cargo-fetch/ros/src/bin/node_ready.rs && \
     cargo fetch --locked --manifest-path /tmp/cargo-fetch/Cargo.toml && \
+    rm /tmp/cargo-fetch/Cargo.lock && \
+    cargo fetch --manifest-path /tmp/cargo-fetch/Cargo.toml && \
     rm -rf /tmp/cargo-fetch && \
     chmod -R a+rwX "${CARGO_HOME}/registry" "${CARGO_HOME}/git"
 

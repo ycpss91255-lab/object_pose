@@ -147,13 +147,55 @@
           "type": "integer",
           "minimum": 1,
           "description": "Minimum number of points an item's plane was fitted from (inclusive); fewer: the item is skipped."
+        },
+        "scheduler": {
+          "type": "object",
+          "description": "pipeline_scheduler integration (pipeline_scheduler v0.1.1, contract chapter 5).",
+          "properties": {
+            "step": {
+              "type": "string",
+              "minLength": 1,
+              "description": "This node's step name ([[step]].name of the scheduler config)."
+            },
+            "node": {
+              "type": "string",
+              "pattern": "^(/[^/]+)+$",
+              "description": "Full name of the scheduler node: absolute, no empty segment, no trailing /."
+            },
+            "wiring": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Apply the scheduler's Wiring announcement (layer 4)."
+                }
+              },
+              "required": [
+                "enabled"
+              ],
+              "additionalProperties": false
+            },
+            "input_buffer": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Request ids kept per paired input port."
+            }
+          },
+          "required": [
+            "step",
+            "node",
+            "wiring",
+            "input_buffer"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
         "topics",
         "qos",
         "orientation",
-        "min_points"
+        "min_points",
+        "scheduler"
       ],
       "additionalProperties": false
     }
