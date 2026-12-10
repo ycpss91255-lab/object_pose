@@ -63,6 +63,8 @@ RUN /usr/local/libexec/base/apt-retry.sh 4 15 -- apt-get dist-upgrade -y \
         && \
     /usr/local/libexec/base/apt-retry.sh 4 15 -- apt-get install -y --no-install-recommends \
         python3-pip \
+        python3-vcstool \
+        git \
         "ros-${ROS_DISTRO}-rosidl-generator-rs" \
         && \
     apt-get clean && \
@@ -99,33 +101,9 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
 
 ENV CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS="fallback"
 
+COPY --chmod=0755 script/interfaces-build.sh /usr/local/bin/interfaces-build
+
 ENTRYPOINT []
-
-FROM rust-base AS interfaces
-
-ARG DEBIAN_FRONTEND=noninteractive
-
-SHELL ["/bin/bash", "-x", "-euo", "pipefail", "-c"]
-
-RUN /usr/local/libexec/base/apt-retry.sh 4 15 -- apt-get install -y --no-install-recommends \
-        git \
-        python3-vcstool \
-        && \
-    apt-get clean && \
-    rm -rf /var/lib/apt/lists/*
-
-WORKDIR /opt/interfaces_ws
-COPY interfaces.repos /opt/interfaces_ws/interfaces.repos
-RUN mkdir -p src && \
-    vcs import --input interfaces.repos src && \
-    set +u && \
-    source "/opt/ros/${ROS_DISTRO}/setup.bash" && \
-    set -u && \
-    mapfile -t packages < <(python3 -c 'import yaml; print("\n".join(yaml.safe_load(open("interfaces.repos"))["repositories"]))') && \
-    mapfile -t paths < <(find src -name package.xml -printf '%h\n') && \
-    colcon build --install-base install --event-handlers console_direct+ \
-        --paths "${paths[@]}" --packages-select "${packages[@]}" && \
-    rm -rf build log src
 
 FROM rust-base AS devel-base
 
@@ -174,12 +152,15 @@ ARG ENTRYPOINT_FILE="script/entrypoint.sh"
 ARG CONFIG_DIR="/tmp/config"
 ARG CONFIG_SRC="config"
 
+COPY interfaces.repos interfaces.packages /opt/interfaces/
+RUN interfaces-build /opt/interfaces/interfaces.repos \
+        /opt/interfaces/interfaces.packages /opt/interfaces && \
+    rm -rf /opt/interfaces/build /opt/interfaces/log
+
 COPY --chmod=0755 "./${ENTRYPOINT_FILE}" "/entrypoint.sh"
 COPY --chmod=0755 .base/dist/script/docker/runtime/ /usr/local/lib/base/
 COPY --chown="${USER}":"${GROUP}" --chmod=0755 .base/dist/config "${CONFIG_DIR}"
 COPY --chown="${USER}":"${GROUP}" --chmod=0755 "${CONFIG_SRC}" "${CONFIG_DIR}"
-
-COPY --from=interfaces /opt/interfaces_ws/install /opt/interfaces_ws/install
 
 COPY Cargo.toml Cargo.lock /tmp/cargo-fetch/
 COPY core/Cargo.toml /tmp/cargo-fetch/core/
