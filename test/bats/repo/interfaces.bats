@@ -66,3 +66,40 @@ require_repos() {
   echo "depends: ${output//$'\n'/ }"
   grep -qx pipeline_scheduler_msgs <<<"${output}"
 }
+
+@test "interfaces.packages exists at the repo root" {
+  [ -f "${RS_SRC}/interfaces.packages" ]
+}
+
+@test "interfaces.packages lists exactly vision_interfaces and pipeline_scheduler_msgs" {
+  [ -f "${RS_SRC}/interfaces.packages" ] || { echo "missing interfaces.packages"; return 1; }
+  run bash -c 'grep -vE "^[[:space:]]*(#.*)?$" "$1" | tr -d "[:blank:]" | sort | paste -sd " " -' bash "${RS_SRC}/interfaces.packages"
+  echo "packages: [${output}]"
+  [ "${output}" = "pipeline_scheduler_msgs vision_interfaces" ]
+}
+
+@test "script/entrypoint.sh sources /opt/interfaces/install/setup.bash" {
+  grep -qF /opt/interfaces/install/setup.bash "${RS_SRC}/script/entrypoint.sh"
+}
+
+@test "script/local/_compose.sh sources /opt/interfaces/install/setup.bash" {
+  grep -qF /opt/interfaces/install/setup.bash "${RS_SRC}/script/local/_compose.sh"
+}
+
+@test "the unit test helper sources /opt/interfaces/install/setup.bash" {
+  grep -qF /opt/interfaces/install/setup.bash "${RS_SRC}/test/bats/unit/test_helper.bash"
+}
+
+@test "no file outside .base, target and the specs refers to the old /opt/interfaces_ws path" {
+  run grep -rlF /opt/interfaces_ws "${RS_SRC}" \
+    --exclude-dir=.git --exclude-dir=.base --exclude-dir=target --exclude-dir=log \
+    --exclude=interfaces.bats --exclude=12_interfaces.bats --exclude=dockerfile_stages.bats
+  echo "files: ${output:-<none>}"
+  [ -z "${output}" ]
+}
+
+@test "compose.yaml has no interfaces service or interfaces build target" {
+  run yq '[.services | to_entries[] | select(.key == "interfaces" or .value.build.target == "interfaces") | .key] | join(" ")' "${RS_SRC}/compose.yaml"
+  echo "services: [${output}]"
+  [ -z "${output}" ]
+}

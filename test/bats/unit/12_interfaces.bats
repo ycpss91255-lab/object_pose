@@ -79,3 +79,37 @@ assert (StepStatus.STARTED, StepStatus.DONE, StepStatus.FAILED,
   [ "${status}" -eq 0 ]
   [ -n "${output}" ]
 }
+
+@test "interfaces-build is on PATH in the image" {
+  run command -v interfaces-build
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+}
+
+@test "the image has the interfaces install tree at /opt/interfaces/install" {
+  [ -f /opt/interfaces/install/setup.bash ]
+}
+
+@test "/opt/interfaces/install has vision_interfaces and pipeline_scheduler_msgs" {
+  ls /opt/interfaces/install 2>&1 || true
+  [ -d /opt/interfaces/install/vision_interfaces ]
+  [ -d /opt/interfaces/install/pipeline_scheduler_msgs ]
+}
+
+@test "the old /opt/interfaces_ws path is gone from the image" {
+  [ ! -e /opt/interfaces_ws ]
+}
+
+@test "the test helper sources /opt/interfaces/install (on COLCON_PREFIX_PATH)" {
+  echo "COLCON_PREFIX_PATH=${COLCON_PREFIX_PATH:-<unset>}"
+  [[ ":${COLCON_PREFIX_PATH:-}:" == *":/opt/interfaces/install:"* ]]
+}
+
+@test "vision_interfaces and pipeline_scheduler_msgs resolve from /opt/interfaces/install" {
+  local p
+  for p in vision_interfaces pipeline_scheduler_msgs; do
+    run ros2 pkg prefix "${p}"
+    echo "${p}: ${output}"
+    [ "${output}" = "/opt/interfaces/install/${p}" ]
+  done
+}
