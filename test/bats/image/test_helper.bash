@@ -1,5 +1,5 @@
 RS_SRC="${RS_SRC:-$(cd "${BATS_TEST_DIRNAME}/../../.." && pwd)}"
-RS_SPEC_REPO="${RS_SPEC_REPO:-ros_node-rs-spec}"
+RS_SPEC_REPO="${RS_SPEC_REPO:-object_pose-spec}"
 RS_TEST_TOOLS_IMAGE="${RS_TEST_TOOLS_IMAGE:-test-tools:$(cat "${RS_SRC}/.base/.version")}"
 export RS_SRC RS_SPEC_REPO RS_TEST_TOOLS_IMAGE
 
