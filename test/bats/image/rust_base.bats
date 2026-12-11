@@ -96,3 +96,34 @@ setup_file() {
   echo "${output}"
   [ "${status}" -eq 0 ]
 }
+
+@test "rust-base has interfaces-build, and the vcs + git it needs" {
+  run rs_in "${RUST_BASE_TAG}" -- 'command -v interfaces-build && command -v vcs && command -v git'
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+}
+
+@test "a Dockerfile FROM rust-base can run interfaces-build on its own empty files" {
+  run rs_in "${RUST_BASE_TAG}" -- ': >/tmp/i.repos && : >/tmp/i.packages &&
+    interfaces-build /tmp/i.repos /tmp/i.packages /tmp/iws &&
+    source /tmp/iws/install/setup.bash'
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+}
+
+@test "rust-base: interfaces-build builds only pipeline_scheduler_msgs from pipeline_scheduler v0.1.1, whose root is a Cargo workspace" {
+  # shellcheck disable=SC2016
+  run rs_in "${RUST_BASE_TAG}" -- '
+    printf "%s\n" "repositories:" "  pipeline_scheduler:" "    type: git" \
+      "    url: https://github.com/ycpss91255-lab/pipeline_scheduler.git" \
+      "    version: v0.1.1" >/tmp/ps.repos &&
+    echo pipeline_scheduler_msgs >/tmp/ps.packages &&
+    interfaces-build /tmp/ps.repos /tmp/ps.packages /tmp/psws &&
+    echo "install packages:" &&
+    find /tmp/psws/install -mindepth 1 -maxdepth 1 -type d -printf "%f\n" | sort'
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+  local installed
+  installed="$(sed -n '/^install packages:$/,$p' <<<"${output}" | tail -n +2)"
+  [ "${installed}" = "pipeline_scheduler_msgs" ]
+}
