@@ -8,9 +8,9 @@ if [[ -f "/opt/ros/${ROS_DISTRO:-humble}/setup.bash" ]]; then
   # shellcheck disable=SC1090
   source "/opt/ros/${ROS_DISTRO:-humble}/setup.bash"
 fi
-if [[ -f /opt/interfaces_ws/install/setup.bash ]]; then
+if [[ -f /opt/interfaces/install/setup.bash ]]; then
   # shellcheck disable=SC1091
-  source /opt/interfaces_ws/install/setup.bash
+  source /opt/interfaces/install/setup.bash
 fi
 
 rs_stage_src() {

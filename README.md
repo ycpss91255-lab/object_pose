@@ -137,7 +137,7 @@ node 用 pipeline_scheduler v0.1.1 的整合套件 `pipeline_scheduler_step`（C
 | `just lint` | 在 devel 映像裡跑 `cargo fmt --check` 和 `cargo clippy`（警告視為錯誤） |
 | `just docker run` | 進入 devel 容器的互動 shell（ROS 與介面套件已 source） |
 
-介面套件寫在 `interfaces.repos`（vcstool 格式），各自固定 tag：`vision_interfaces` v0.1.0、`pipeline_scheduler_msgs` v0.1.1（pipeline_scheduler repo，只建置這個介面套件）。Dockerfile 的 `interfaces` stage 用 `vcs import` 取得原始碼並以 colcon 只建置 `interfaces.repos` 列出的套件到 `/opt/interfaces_ws/install`（映像裡的 rosidl_generator_rs 產生 Rust 型別），devel 映像複製這棵 install tree；`just` 指令與容器的 entrypoint 都會 source 它，程式裡以 `use ros_env::vision_interfaces;` 使用。要換版本就改 `interfaces.repos` 的 `version`（`pipeline_scheduler_msgs` 要和 `Cargo.toml` 的 `pipeline_scheduler_step` tag 一致）。
+介面套件寫在 Dockerfile 旁的兩個檔案：`interfaces.repos`（vcstool 格式，`version` 必須是遠端的 tag），各自固定 tag：`vision_interfaces` v0.1.0、`pipeline_scheduler_msgs` v0.1.1（pipeline_scheduler repo）；`interfaces.packages` 一行一個要建置的套件（`vision_interfaces`、`pipeline_scheduler_msgs`），只建置列出的套件與其依賴。rust-base stage 內建範本的 `interfaces-build`（`script/interfaces-build.sh`），devel stage 用它 `vcs import` 並以 colcon 建置到 `/opt/interfaces/install`（映像裡的 rosidl_generator_rs 產生 Rust 型別）；`just` 指令、測試與容器的 entrypoint 都會 source 它，程式裡以 `use ros_env::vision_interfaces;` 使用。要換版本就改 `interfaces.repos` 的 `version`（`pipeline_scheduler_msgs` 要和 `Cargo.toml` 的 `pipeline_scheduler_step` tag 一致）。
 
 Cargo 依賴（含 git 依賴 `pipeline_scheduler_step`）由 devel 映像預先 `cargo fetch`，`just test` 離線執行；改了依賴要先在有網路的容器裡更新 `Cargo.lock`。
 
@@ -155,7 +155,7 @@ CI（`.github/workflows/main.yaml`）的 `gate` 跑 `just test`。
 ### 結束與容器啟動
 
 - rclrs 不裝 signal handler，由 `node_ros::shutdown` 處理：第一次 SIGINT／SIGTERM 讓 spin 結束，node 照正常流程刪掉就緒檔後退出；同種信號第二次就照預設動作（`SA_RESETHAND`），卡住的 node 仍可中斷。
-- `script/entrypoint.sh` 不是容器的 entrypoint，而是被 base 的 entrypoint source 進來的：裡面不能 `exec`（最後的 `exec "$@"` 由 base 負責），也不 source base 的 logging／watchdog。它 source ROS 與 `/opt/interfaces_ws/install` 時前後用 `set +u`／`set -u` 包住，因為 ROS 的 setup.bash 會讀未定義變數，而 base 以 `set -u` 執行。
+- `script/entrypoint.sh` 不是容器的 entrypoint，而是被 base 的 entrypoint source 進來的：裡面不能 `exec`（最後的 `exec "$@"` 由 base 負責），也不 source base 的 logging／watchdog。它 source ROS 與 `/opt/interfaces/install` 時前後用 `set +u`／`set -u` 包住，因為 ROS 的 setup.bash 會讀未定義變數，而 base 以 `set -u` 執行。
 
 ### 建置設定
 
