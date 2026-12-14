@@ -77,3 +77,6 @@ jobs:
 
       - name: fmt check (lint.sh fmt)
         run: ./script/local/lint.sh fmt
+
+      - name: clippy check (lint.sh clippy)
+        run: ./script/local/lint.sh clippy

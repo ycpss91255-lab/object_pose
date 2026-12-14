@@ -9,8 +9,9 @@ clippy='cargo clippy --workspace --all-targets --locked -- -D warnings'
 case "${1:-}" in
   '') snippet="${fmt} && ${clippy}" ;;
   fmt) snippet="${fmt}" ;;
+  clippy) snippet="${clippy}" ;;
   *)
-    echo "usage: lint.sh [fmt]" >&2
+    echo "usage: lint.sh [fmt|clippy]" >&2
     exit 2
     ;;
 esac

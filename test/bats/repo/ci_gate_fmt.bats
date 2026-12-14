@@ -7,31 +7,6 @@ setup() {
 MAIN="${RS_SRC}/.github/workflows/main.yaml"
 FMT_ENTRY='(^|[;&|[:space:]])(\./)?script/local/lint\.sh[[:space:]]+fmt([;&|[:space:]]|$)'
 
-gate_job() {
-  yq '.jobs | to_entries | map(select((.value.name // .key) == "gate")) | .[0].key // ""' "${MAIN}"
-}
-
-job_needs() {
-  yq ".jobs.\"$1\".needs // [] | ((select(tag == \"!!str\") | [.]), select(tag == \"!!seq\")) | .[]" "${MAIN}"
-}
-
-gate_and_needed_jobs() {
-  local queue seen j n
-  queue="$(gate_job)"
-  seen=""
-  while [ -n "${queue}" ]; do
-    j="$(head -n1 <<<"${queue}")"
-    queue="$(tail -n +2 <<<"${queue}")"
-    grep -qx "${j}" <<<"${seen}" && continue
-    seen+="${j}"$'\n'
-    for n in $(job_needs "${j}"); do
-      queue+=$'\n'"${n}"
-    done
-    queue="$(sed '/^$/d' <<<"${queue}")"
-  done
-  sed '/^$/d' <<<"${seen}"
-}
-
 @test "main.yaml has a gate job" {
   local g
   g="$(gate_job)"
