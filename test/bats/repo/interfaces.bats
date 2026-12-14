@@ -47,11 +47,11 @@ require_repos() {
   [[ "${url}" =~ ^https://github\.com/ycpss91255-lab/pipeline_scheduler(\.git)?$ ]]
 }
 
-@test "interfaces.repos: pipeline_scheduler_msgs version is the tag v0.1.1" {
+@test "interfaces.repos: pipeline_scheduler_msgs version is the tag v0.2.0-rc2" {
   require_repos
   run yq '.repositories.pipeline_scheduler_msgs.version // ""' "${REPOS}"
   echo "version=[${output}]"
-  [ "${output}" = v0.1.1 ]
+  [ "${output}" = v0.2.0-rc2 ]
 }
 
 @test "interfaces.repos: vision_interfaces is still pinned (both entries present)" {
