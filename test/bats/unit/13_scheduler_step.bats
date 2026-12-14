@@ -55,7 +55,7 @@ expect_states() {
   start_sched_run
   wait_for_endpoints
   local info subs pubs
-  info="$(ros2 node info --no-daemon --spin-time 1 "${NODE}" 2>/dev/null)"
+  info="$(timeout --kill-after=5 60 ros2 node info --no-daemon --spin-time 1 "${NODE}" 2>/dev/null)"
   subs="$(node_topics_all Subscribers "${info}")"
   pubs="$(node_topics_all Publishers "${info}")"
   echo "subscribers: ${subs//$'\n'/ }"
@@ -70,7 +70,7 @@ expect_states() {
   wait_for_endpoints
   local t
   for t in step_command:StepCommand step_status:StepStatus wiring:Wiring; do
-    run ros2 topic type --no-daemon "${SCHED_NODE}/${t%%:*}"
+    run timeout --kill-after=5 60 ros2 topic type --no-daemon "${SCHED_NODE}/${t%%:*}"
     echo "${SCHED_NODE}/${t%%:*}: [${output}]"
     [ "${output}" = "pipeline_scheduler_msgs/msg/${t#*:}" ] || return 1
   done

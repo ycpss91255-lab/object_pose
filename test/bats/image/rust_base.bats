@@ -61,7 +61,7 @@ setup_file() {
 }
 
 @test "rust-base has rosidl_generator_rs" {
-  run rs_in "${RUST_BASE_TAG}" -- 'ros2 pkg prefix rosidl_generator_rs'
+  run rs_in "${RUST_BASE_TAG}" -- 'timeout --kill-after=5 60 ros2 pkg prefix rosidl_generator_rs'
   echo "${output}"
   [ "${status}" -eq 0 ]
 }
