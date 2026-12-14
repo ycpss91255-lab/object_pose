@@ -45,6 +45,11 @@ for line in open(sys.argv[1]):
 wait_for_topic_type() {
   local type="" deadline=$((SECONDS + 30))
   while ((SECONDS < deadline)); do
+    if ! kill -0 "${NODE_PID}" 2>/dev/null; then
+      echo "node exited early" >&2
+      cat "${NODE_LOG}" >&2
+      return 1
+    fi
     type="$(timeout --kill-after=2 10 ros2 topic type --no-daemon "$1" 2>/dev/null)" || true
     if [[ -n "${type}" ]]; then
       echo "${type}"
@@ -52,6 +57,7 @@ wait_for_topic_type() {
     fi
     sleep 1
   done
+  echo "timed out waiting for the type of $1" >&2
   return 1
 }
 
