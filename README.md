@@ -152,6 +152,8 @@ ros2 launch node_ros object_pose.launch.xml
 
 CI（`.github/workflows/main.yaml`）的 `gate` 跑 `just test`。
 
+`just test` 的測試容器（compose 的 `test` 服務）使用 private IPC：`setup.toml` 的 `["stage:devel-test"]` 設 `"network.ipc" = "private"`。測試裡的 ROS 節點用 Fast DDS 共享記憶體傳輸，在 host IPC 下會把 `fastrtps_*` 檔寫進主機 `/dev/shm`，節點異常結束就留下並累積，也會經共享記憶體和主機或其他容器的 DDS 參與者互通。private IPC 讓這些檔案留在容器自己的 `/dev/shm`，容器移除時一起清掉，容器內節點之間仍走共享記憶體。`/dev/shm` 大小是 Docker 預設 64 MB，可用 `[resources] shm_size` 調整（只對非 host IPC 的服務生效）。devel 服務（`just docker run`）維持 `[network]` 的 `ipc = "host"`，執行期預設不變。
+
 ### 結束與容器啟動
 
 - rclrs 不裝 signal handler，由 `node_ros::shutdown` 處理：第一次 SIGINT／SIGTERM 讓 spin 結束，node 照正常流程刪掉就緒檔後退出；同種信號第二次就照預設動作（`SA_RESETHAND`），卡住的 node 仍可中斷。
