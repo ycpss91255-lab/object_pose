@@ -89,6 +89,8 @@ node 用 pipeline_scheduler v0.2.0-rc2 的整合套件 `pipeline_scheduler_step`
 
 部署時通常以部署參數檔設定 `scheduler.step`、`scheduler.node`。預設值只在參數檔 `config/object_pose.param.yaml`，並以 `schema/object_pose.schema.json` 驗證（D50）；程式內不寫預設值，核心的 `PoseConfig` 沒有 `Default`，缺少或不合法時 node 以非 0 結束並寫出參數名稱（`scheduler.*` 由 `StepNode::new` 檢查）。
 
+數值欄位預設接受 `.nan`、`.inf`、`-.inf`；schema 欄位標註 `"format": "finite"` 時，參數檔該欄位為 NaN 或 ±inf 會驗證失敗並寫出欄位名稱。目前本 repo 的 schema 沒有浮點欄位，所以沒有標註。
+
 參數分層：repo 參數檔 < 部署參數檔（launch 參數 `deploy_param_file`）< `-p`。topic 與 QoS 參數見〈輸入輸出〉。
 
 ### 計算步驟
