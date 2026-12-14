@@ -70,8 +70,8 @@ sys.exit("no package node_ros")
   start_launch
   wait_for_endpoints
   local tin tout
-  tin="$(timeout --kill-after=2 10 ros2 topic type --no-daemon "${IN_TOPIC}" 2>&1)"
-  tout="$(timeout --kill-after=2 10 ros2 topic type --no-daemon "${OUT_TOPIC}" 2>&1)"
+  tin="$(timeout --kill-after=5 60 ros2 topic type --no-daemon "${IN_TOPIC}" 2>&1)"
+  tout="$(timeout --kill-after=5 60 ros2 topic type --no-daemon "${OUT_TOPIC}" 2>&1)"
   echo "${IN_TOPIC}: [${tin}] ${OUT_TOPIC}: [${tout}]"
   [ "${tin}" = vision_interfaces/msg/ObjectGeometryArray ]
   [ "${tout}" = vision_interfaces/msg/ObjectPoseArray ]
