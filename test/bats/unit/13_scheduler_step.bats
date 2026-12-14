@@ -42,6 +42,19 @@ for line in open(sys.argv[1]):
 ' "${STATUS_FILE}" "$1" "$2"
 }
 
+wait_for_topic_type() {
+  local type="" deadline=$((SECONDS + 30))
+  while ((SECONDS < deadline)); do
+    type="$(timeout --kill-after=2 10 ros2 topic type --no-daemon "$1" 2>/dev/null)" || true
+    if [[ -n "${type}" ]]; then
+      echo "${type}"
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
 expect_states() {
   local got
   got="$(states_of "$1")"
@@ -70,7 +83,7 @@ expect_states() {
   wait_for_endpoints
   local t
   for t in step_command:StepCommand step_status:StepStatus wiring:Wiring; do
-    run timeout --kill-after=5 60 ros2 topic type --no-daemon "${SCHED_NODE}/${t%%:*}"
+    run wait_for_topic_type "${SCHED_NODE}/${t%%:*}"
     echo "${SCHED_NODE}/${t%%:*}: [${output}]"
     [ "${output}" = "pipeline_scheduler_msgs/msg/${t#*:}" ] || return 1
   done
