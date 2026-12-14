@@ -74,3 +74,6 @@ jobs:
 
       - name: just test
         run: just test
+
+      - name: fmt check (lint.sh fmt)
+        run: ./script/local/lint.sh fmt
