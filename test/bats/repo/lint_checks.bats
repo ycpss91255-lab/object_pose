@@ -46,6 +46,27 @@ rs_lint_build_log() {
   [ "${output}" = 0 ]
 }
 
+@test "lint.sh clippy runs cargo clippy in the devel image" {
+  run rs_lint_run clippy
+  echo "${output}"
+  echo "build: $(rs_lint_build_log)"
+  echo "docker: $(rs_lint_docker_log)"
+  [ "${status}" -eq 0 ]
+  rs_lint_build_log | grep -qx 'build.sh devel'
+  rs_lint_docker_log | grep -qx devel
+  rs_lint_docker_log | grep -q 'cargo clippy --workspace --all-targets --locked -- -D warnings'
+}
+
+@test "lint.sh clippy does not run fmt" {
+  run rs_lint_run clippy
+  echo "${output}"
+  echo "docker: $(rs_lint_docker_log)"
+  [ "${status}" -eq 0 ]
+  [ -s "${BATS_TEST_TMPDIR}/docker.log" ]
+  run grep -c 'cargo fmt' "${BATS_TEST_TMPDIR}/docker.log"
+  [ "${output}" = 0 ]
+}
+
 @test "lint.sh with no argument (just lint) still runs fmt and clippy" {
   run rs_lint_run
   echo "${output}"
@@ -58,7 +79,7 @@ rs_lint_build_log() {
 
 @test "lint.sh with any other argument exits 2 and runs nothing" {
   local arg
-  for arg in clippy --fmt x; do
+  for arg in --clippy --fmt x fmt-clippy; do
     run rs_lint_run "${arg}"
     echo "lint.sh ${arg}: status=${status} output=${output}"
     [ "${status}" -eq 2 ]
@@ -77,4 +98,14 @@ rs_lint_build_log() {
     [ "${output}" = 0 ]
   done < <(rs_workflow_files)
   [ "$(grep -c 'cargo fmt --all --check' "${RS_SRC}/script/local/lint.sh")" -eq 1 ]
+}
+
+@test "cargo clippy is defined only in lint.sh, not in a workflow" {
+  local f
+  while IFS= read -r f; do
+    echo "checking ${f}"
+    run grep -c 'cargo clippy' "${f}"
+    [ "${output}" = 0 ]
+  done < <(rs_workflow_files)
+  [ "$(grep -c 'cargo clippy --workspace --all-targets --locked -- -D warnings' "${RS_SRC}/script/local/lint.sh")" -eq 1 ]
 }
