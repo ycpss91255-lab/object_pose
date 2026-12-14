@@ -159,7 +159,7 @@ CI（`.github/workflows/main.yaml`）的 `gate` 跑 `just test`。
 
 ### 建置設定
 
-- `setup.toml` 的第一條映像名稱規則固定為 `object_pose`：工作區目錄名稱以 `_ws` 結尾時，預設規則會把同一工作區裡每個 repo 都解析成同一個名稱。
+- `setup.toml` 的第一條映像名稱規則是 `@basename`：本機映像與 compose project 名稱取自 repo 根目錄的目錄名。主 checkout 是 `object_pose`；git worktree 目錄 `object_pose-<suffix>` 得到自己的 `object_pose-<suffix>`，平行跑測試不會互相覆蓋。CI 與發布的映像名稱由 `.github/workflows/main.yaml` 的 `image_name`、`archive_name_prefix` 決定，不受目錄名影響。
 - `BASE_IMAGE`（ROS 2 Humble）寫在 `setup.toml`，不寫成 Dockerfile 的 ARG 預設值，這樣 `just base upgrade` 更新範本擁有的 Dockerfile 時不會蓋掉它。
 - `ros/Cargo.toml` 的 `install_to_share` 安裝 `ros/share/config`，不安裝整個 `config/`，因為 `config/` 還放著 base 的元件目錄。`ros/share/config/` 為每個 `config/*.param.yaml` 放一個 symlink（複製時會跟隨），少了某個 symlink 時 `test/bats/unit/07_param_layers_qos.bats` 會失敗。
 

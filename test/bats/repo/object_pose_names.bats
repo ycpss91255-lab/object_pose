@@ -9,10 +9,22 @@ BUILD_WORKER_SEL='.jobs | to_entries | map(select((.value.uses // "") | test("^y
 RELEASE_WORKER_SEL='.jobs | to_entries | map(select((.value.uses // "") | test("^ycpss91255-lab/base/\\.github/workflows/release-worker\\.ya?ml@")))'
 PUBLISH_WORKER_SEL='.jobs | to_entries | map(select((.value.uses // "") | test("^ycpss91255-lab/base/\\.github/workflows/publish-worker\\.ya?ml@")))'
 
-@test "setup.toml: the first image rule is string:object_pose" {
+@test "setup.toml: the first image rule is @basename" {
   run yq -p toml -oy '.image.rules[0].rule' "${RS_SRC}/setup.toml"
   echo "first image rule=[${output}]"
-  [ "${output}" = "string:object_pose" ]
+  [ "${output}" = "@basename" ]
+}
+
+@test "setup.toml: no image rule is a string: rule" {
+  run yq -p toml -oy '.image.rules[].rule' "${RS_SRC}/setup.toml"
+  echo "${output}"
+  [ -z "$(grep -E '^string:' <<<"${output}" || true)" ]
+}
+
+@test "setup.toml: image rules are @basename, prefix:docker_, suffix:_ws in template order" {
+  run yq -p toml -oy '.image.rules[].rule' "${RS_SRC}/setup.toml"
+  echo "${output}"
+  [ "${output}" = $'@basename\nprefix:docker_\nsuffix:_ws' ]
 }
 
 @test "setup.toml: no image rule names ros_node-rs" {
