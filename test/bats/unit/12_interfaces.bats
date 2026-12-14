@@ -5,14 +5,14 @@ setup() {
 }
 
 @test "ros2 pkg prefix vision_interfaces succeeds" {
-  run ros2 pkg prefix vision_interfaces
+  run timeout --kill-after=5 60 ros2 pkg prefix vision_interfaces
   echo "exit=${status} ${output}"
   [ "${status}" -eq 0 ]
 }
 
 @test "the installed vision_interfaces is version 0.1.0" {
   local share
-  share="$(ros2 pkg prefix --share vision_interfaces 2>/dev/null)" || { echo "vision_interfaces not found"; false; }
+  share="$(timeout --kill-after=5 60 ros2 pkg prefix --share vision_interfaces 2>/dev/null)" || { echo "vision_interfaces not found"; false; }
   run python3 -c 'import sys, xml.etree.ElementTree as E; print(E.parse(sys.argv[1]).getroot().findtext("version"))' "${share}/package.xml"
   echo "version=[${output}]"
   [ "${output}" = 0.1.0 ]
@@ -21,7 +21,7 @@ setup() {
 @test "ObjectGeometryArray and ObjectPoseArray are installed" {
   local t
   for t in ObjectGeometryArray ObjectGeometry ObjectPoseArray ObjectPose RequestHeader; do
-    run ros2 interface show "vision_interfaces/msg/${t}"
+    run timeout --kill-after=5 60 ros2 interface show "vision_interfaces/msg/${t}"
     [ "${status}" -eq 0 ] || { echo "missing vision_interfaces/msg/${t}: ${output}"; return 1; }
   done
 }
@@ -34,7 +34,7 @@ setup() {
 
 @test "Rust bindings were generated for vision_interfaces (rosidl_generator_rs)" {
   local prefix
-  prefix="$(ros2 pkg prefix vision_interfaces 2>/dev/null)" || { echo "vision_interfaces not found"; false; }
+  prefix="$(timeout --kill-after=5 60 ros2 pkg prefix vision_interfaces 2>/dev/null)" || { echo "vision_interfaces not found"; false; }
   run find "${prefix}/share/vision_interfaces/rust" -name Cargo.toml
   echo "${output}"
   [ "${status}" -eq 0 ]
@@ -42,7 +42,7 @@ setup() {
 }
 
 @test "ros2 pkg prefix pipeline_scheduler_msgs succeeds" {
-  run ros2 pkg prefix pipeline_scheduler_msgs
+  run timeout --kill-after=5 60 ros2 pkg prefix pipeline_scheduler_msgs
   echo "exit=${status} ${output}"
   [ "${status}" -eq 0 ]
 }
@@ -50,7 +50,7 @@ setup() {
 @test "StepCommand, StepStatus, Wiring, WiringEntry and srv Run are installed" {
   local t
   for t in msg/StepCommand msg/StepStatus msg/Wiring msg/WiringEntry srv/Run; do
-    run ros2 interface show "pipeline_scheduler_msgs/${t}"
+    run timeout --kill-after=5 60 ros2 interface show "pipeline_scheduler_msgs/${t}"
     [ "${status}" -eq 0 ] || { echo "missing pipeline_scheduler_msgs/${t}: ${output}"; return 1; }
   done
 }
@@ -73,7 +73,7 @@ assert (StepStatus.STARTED, StepStatus.DONE, StepStatus.FAILED,
 
 @test "Rust bindings were generated for pipeline_scheduler_msgs (rosidl_generator_rs)" {
   local prefix
-  prefix="$(ros2 pkg prefix pipeline_scheduler_msgs 2>/dev/null)" || { echo "pipeline_scheduler_msgs not found"; false; }
+  prefix="$(timeout --kill-after=5 60 ros2 pkg prefix pipeline_scheduler_msgs 2>/dev/null)" || { echo "pipeline_scheduler_msgs not found"; false; }
   run find "${prefix}/share/pipeline_scheduler_msgs/rust" -name Cargo.toml
   echo "${output}"
   [ "${status}" -eq 0 ]
@@ -108,7 +108,7 @@ assert (StepStatus.STARTED, StepStatus.DONE, StepStatus.FAILED,
 @test "vision_interfaces and pipeline_scheduler_msgs resolve from /opt/interfaces/install" {
   local p
   for p in vision_interfaces pipeline_scheduler_msgs; do
-    run ros2 pkg prefix "${p}"
+    run timeout --kill-after=5 60 ros2 pkg prefix "${p}"
     echo "${p}: ${output}"
     [ "${output}" = "/opt/interfaces/install/${p}" ]
   done
