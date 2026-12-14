@@ -11,7 +11,7 @@
   - `normal`＝實際使用的單位法向量（正規化並套用 `orientation.normal_facing` 之後；相機 +Z 經 `pose` 的方向旋轉後即為 `normal`）。
   - 座標系維持相機座標系；**不轉換到機器人座標**，座標轉換由下游以 tf 處理（D28）。
 - 物體資訊只來自輸入資料，程式內不寫死任何物件知識（D25）。
-- 由 pipeline_scheduler（v0.1.1）指揮：每個請求在收到排程器的 `StepCommand` ONCE、且配對到該請求的輸入後才計算並輸出，結果以 `StepStatus` 回報（見〈排程器〉）。
+- 由 pipeline_scheduler（v0.2.0-rc2）指揮：每個請求在收到排程器的 `StepCommand` ONCE、且配對到該請求的輸入後才計算並輸出，結果以 `StepStatus` 回報（見〈排程器〉）。
 
 ## 輸入輸出
 
@@ -55,7 +55,7 @@ node 名稱 `object_pose`（`ros2 run node_ros object_pose`，launch：`launch/o
 
 ### 排程器
 
-node 用 pipeline_scheduler v0.1.1 的整合套件 `pipeline_scheduler_step`（Cargo git 依賴，tag v0.1.1；契約見 pipeline_scheduler 的 `doc/contract.md` 第 5 章）。
+node 用 pipeline_scheduler v0.2.0-rc2 的整合套件 `pipeline_scheduler_step`（Cargo git 依賴，tag v0.2.0-rc2；契約見 pipeline_scheduler 的 `doc/contract.md` 第 5 章）。
 
 - 訂閱 `<scheduler.node>/step_command`、`<scheduler.node>/wiring`，發布 `<scheduler.node>/step_status`（型別來自 `pipeline_scheduler_msgs`）。`step` 不等於 `scheduler.step` 的指令忽略。
 - 輸入 port `geometry` 以 `header.request_id` 配對（`paired_input`）；輸出 port `pose` 由套件建立，接線公告（`Wiring`）可改它們的 topic（`scheduler.wiring.enabled`）。
@@ -137,7 +137,7 @@ node 用 pipeline_scheduler v0.1.1 的整合套件 `pipeline_scheduler_step`（C
 | `just lint` | 在 devel 映像裡跑 `cargo fmt --check` 和 `cargo clippy`（警告視為錯誤） |
 | `just docker run` | 進入 devel 容器的互動 shell（ROS 與介面套件已 source） |
 
-介面套件寫在 Dockerfile 旁的兩個檔案：`interfaces.repos`（vcstool 格式，`version` 必須是遠端的 tag），各自固定 tag：`vision_interfaces` v0.1.0、`pipeline_scheduler_msgs` v0.1.1（pipeline_scheduler repo）；`interfaces.packages` 一行一個要建置的套件（`vision_interfaces`、`pipeline_scheduler_msgs`），只建置列出的套件與其依賴。rust-base stage 內建範本的 `interfaces-build`（`script/interfaces-build.sh`），devel stage 用它 `vcs import` 並以 colcon 建置到 `/opt/interfaces/install`（映像裡的 rosidl_generator_rs 產生 Rust 型別）；`just` 指令、測試與容器的 entrypoint 都會 source 它，程式裡以 `use ros_env::vision_interfaces;` 使用。要換版本就改 `interfaces.repos` 的 `version`（`pipeline_scheduler_msgs` 要和 `Cargo.toml` 的 `pipeline_scheduler_step` tag 一致）。
+介面套件寫在 Dockerfile 旁的兩個檔案：`interfaces.repos`（vcstool 格式，`version` 必須是遠端的 tag），各自固定 tag：`vision_interfaces` v0.1.0、`pipeline_scheduler_msgs` v0.2.0-rc2（pipeline_scheduler repo）；`interfaces.packages` 一行一個要建置的套件（`vision_interfaces`、`pipeline_scheduler_msgs`），只建置列出的套件與其依賴。rust-base stage 內建範本的 `interfaces-build`（`script/interfaces-build.sh`），devel stage 用它 `vcs import` 並以 colcon 建置到 `/opt/interfaces/install`（映像裡的 rosidl_generator_rs 產生 Rust 型別）；`just` 指令、測試與容器的 entrypoint 都會 source 它，程式裡以 `use ros_env::vision_interfaces;` 使用。要換版本就改 `interfaces.repos` 的 `version`（`pipeline_scheduler_msgs` 要和 `Cargo.toml` 的 `pipeline_scheduler_step` tag 一致）。
 
 Cargo 依賴（含 git 依賴 `pipeline_scheduler_step`）由 devel 映像預先 `cargo fetch`，`just test` 離線執行；改了依賴要先在有網路的容器裡更新 `Cargo.lock`。
 

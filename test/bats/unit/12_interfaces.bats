@@ -55,7 +55,7 @@ setup() {
   done
 }
 
-@test "StepCommand and StepStatus have the contract's (v0.1.1) fields and constants" {
+@test "pipeline_scheduler_msgs: StepCommand and StepStatus have the contract's fields and constants" {
   run python3 -c '
 from pipeline_scheduler_msgs.msg import StepCommand, StepStatus
 c, s = StepCommand(), StepStatus()

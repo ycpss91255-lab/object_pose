@@ -31,18 +31,18 @@ dep_spec() {
   [[ "${url}" =~ ^https://github\.com/ycpss91255-lab/pipeline_scheduler(\.git)?$ ]]
 }
 
-@test "pipeline_scheduler_step is pinned to tag v0.1.1 (no branch, rev, path or version)" {
+@test "pipeline_scheduler_step is pinned to tag v0.2.0-rc2 (no branch, rev, path or version)" {
   local spec
   spec="$(dep_spec)"
   echo "spec: ${spec}"
-  [ "$(yq -p json -r '.tag // ""' <<<"${spec}")" = v0.1.1 ]
+  [ "$(yq -p json -r '.tag // ""' <<<"${spec}")" = v0.2.0-rc2 ]
   [ "$(yq -p json -r '[.branch, .rev, .path, .version] | map(select(. != null)) | length' <<<"${spec}")" = 0 ]
 }
 
-@test "Cargo.lock has pipeline_scheduler_step from the git tag v0.1.1" {
+@test "Cargo.lock has pipeline_scheduler_step from the git tag v0.2.0-rc2" {
   run yq -p toml -oy -r '.package[] | select(.name == "pipeline_scheduler_step") | .source' "${LOCK}"
   echo "source=[${output}]"
-  [[ "${output}" =~ ^git\+https://github\.com/ycpss91255-lab/pipeline_scheduler(\.git)?\?tag=v0\.1\.1#[0-9a-f]{40}$ ]]
+  [[ "${output}" =~ ^git\+https://github\.com/ycpss91255-lab/pipeline_scheduler(\.git)?\?tag=v0\.2\.0-rc2#[0-9a-f]{40}$ ]]
 }
 
 @test "Cargo.lock: node_ros depends on pipeline_scheduler_step" {
