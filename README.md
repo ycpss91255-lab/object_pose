@@ -156,7 +156,7 @@ CI（`.github/workflows/main.yaml`）的 `gate` 跑 `just test`。
 
 ### 結束與容器啟動
 
-- rclrs 不裝 signal handler，由 `node_ros::shutdown` 處理：第一次 SIGINT／SIGTERM 讓 spin 結束，node 照正常流程刪掉就緒檔後退出；同種信號第二次就照預設動作（`SA_RESETHAND`），卡住的 node 仍可中斷。
+- rclrs 不裝 signal handler，由 `node_ros::shutdown` 處理：第一次 SIGINT／SIGTERM 讓 spin 結束，node 照正常流程刪掉就緒檔後退出；關閉途中再收到的信號仍由 handler 接住，node 照樣正常結束。node 卡住時用 SIGKILL 終止。
 - `script/entrypoint.sh` 不是容器的 entrypoint，而是被 base 的 entrypoint source 進來的：裡面不能 `exec`（最後的 `exec "$@"` 由 base 負責），也不 source base 的 logging／watchdog。它 source ROS 與 `/opt/interfaces/install` 時前後用 `set +u`／`set -u` 包住，因為 ROS 的 setup.bash 會讀未定義變數，而 base 以 `set -u` 執行。
 
 ### 建置設定
