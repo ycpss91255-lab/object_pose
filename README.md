@@ -184,8 +184,21 @@ E2E PASS
 
 ### 結束與容器啟動
 
-- rclrs 不裝 signal handler，由 `node_ros::shutdown` 處理：第一次 SIGINT／SIGTERM 讓 spin 結束，node 照正常流程刪掉就緒檔後退出；關閉途中再收到的信號仍由 handler 接住，node 照樣正常結束。node 卡住時用 SIGKILL 終止。
-- `script/entrypoint.sh` 不是容器的 entrypoint，而是被 base 的 entrypoint source 進來的：裡面不能 `exec`（最後的 `exec "$@"` 由 base 負責），也不 source base 的 logging／watchdog。它 source ROS 與 `/opt/interfaces/install` 時前後用 `set +u`／`set -u` 包住，因為 ROS 的 setup.bash 會讀未定義變數，而 base 以 `set -u` 執行。
+- rclrs 不裝 signal handler，由 `node_ros::shutdown` 處理：安裝 handler 後，SIGINT 或 SIGTERM 會讓執行中的 `spin` 結束。若訊號在第一次 `spin` 開始前或兩次 `spin` 之間到達，下一次 `spin` 會立即回傳。handler 會繼續接收後續訊號，node 正常退出時會刪掉就緒檔。node 卡住時用 SIGKILL 終止。
+- `script/entrypoint.sh` 不是容器的 entrypoint，而是被 base 的 entrypoint source 進來的：裡面不能 `exec`（最後的 `exec "$@"` 由 base 負責），也不 source base 的 logging／watchdog。它依序載入 ROS、介面套件與應用程式的 `setup.bash`（後兩者存在時才載入），前後用 `set +u`／`set -u` 包住，因為 ROS 的 setup.bash 會讀未定義變數，而 base 以 `set -u` 執行。
+
+### runtime 映像
+
+`builder` 以 release 模式建置 `node_ros`。`runtime` 從 `ros:humble-ros-core` 開始，複製 `/opt/app/install` 和 `/opt/interfaces/install`，包含 `object_pose`、`node_ready`、啟動檔、參數檔，以及 `vision_interfaces` 和 `pipeline_scheduler_msgs`。映像不含 Rust 工具鏈或本專案的原始碼。以映像測試建出的 `object_pose-spec:runtime` 為例，可直接使用安裝好的啟動檔。
+
+```sh
+docker run --rm object_pose-spec:runtime ros2 launch node_ros object_pose.launch.xml
+```
+
+CI 的 build-worker 會依 Dockerfile 建置 `runtime` 與 `runtime-test`。後者在前者上執行煙霧測試，分別用 `ros2 run` 和 `ros2 launch` 啟動節點並確認就緒。下列檢查失敗時會中止建置並列出缺項。
+
+- `ros-env` 編入的每個介面套件都要有 `lib<pkg>__rosidl_typesupport_c.so`。若基底映像缺少由 apt 提供的套件，請在 `runtime` 的 `apt-get install` 補上 `ros-${ROS_DISTRO}-<pkg>`，並將套件名中的底線換成連字號。
+- `lib/node_ros/` 下至少要有一個 ELF 執行檔。測試用 `ldd` 逐一檢查執行檔需要的共享函式庫和符號版本，略過腳本。
 
 ### 建置設定
 
@@ -195,7 +208,7 @@ E2E PASS
 
 ### CI
 
-- base 的 build-worker 不讀 `setup.toml`，所以 `main.yaml` 另外傳 `BASE_IMAGE=ros:humble-ros-base`；不傳時會用 Dockerfile 的預設 `ubuntu:24.04`。
+- base 的 build-worker 不讀 `setup.toml`，所以 `main.yaml` 另外傳 `BASE_IMAGE=ros:humble-ros-base` 和 `RUNTIME_IMAGE=ros:humble-ros-core`。建置與執行必須使用相同的 ROS 發行版。升級時請同步修改 `setup.toml` 的 `[[build.args]]` 與 `.github/workflows/main.yaml` 的 `build_args`。
 - `merge_group_same_repo` 為 `true`：merge queue 的 payload 不帶 head repo，build-worker 的 fork 防護預設會跳過建置；只有 maintainer 能把 PR 放進 merge queue，所以佇列中的 group 視為可信。
 - `merge-group-trust` job 目前直接輸出 `true`；等 base#2592 在 `.base/dist/` 提供 `merge_group_trust.sh` 後，改用它做檢查（build-worker 的呼叫經 `needs` 讀結果，不用改）。
 - `call-release`（只在 tag 上執行）在 job 上自帶 `permissions: contents: write`，因為它用 `softprops/action-gh-release` 建 GitHub Release；被呼叫的 workflow 只能縮小呼叫端給的權限、不能放大，預設的 `GITHUB_TOKEN` 又是唯讀。權限放在這個 job 而不是 workflow 層級，`call-docker-build` 才不會繼承用不到的寫入權。
