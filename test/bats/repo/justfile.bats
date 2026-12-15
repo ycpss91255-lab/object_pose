@@ -27,3 +27,7 @@ setup() {
   echo "recipes: ${output}"
   [[ $'\n'"${output}"$'\n' == *$'\n'build$'\n'* ]]
 }
+
+@test "just scope is a top-level recipe" {
+  rs_just_recipes | grep -Fx scope
+}

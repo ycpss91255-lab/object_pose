@@ -84,3 +84,21 @@ run_e2e() {
   bytes="$(find example -type f -exec wc -c '{}' \; | awk '{sum += $1} END {print sum}')"
   [ "${bytes}" -lt 65536 ]
 }
+
+@test "just scope ends with SCOPE PASS and its SUMMARY rows match the README scope table" {
+  run --separate-stderr docker exec --user "${E2E_USER}" -w "${E2E_REPO}" \
+    -e HOME=/tmp -e TEST_TOOLS_IMAGE="${RS_TEST_TOOLS_IMAGE}" "${HOSTNAME}" just scope
+  echo "${stderr}"
+  [ "${status}" -eq 0 ]
+  [ "${lines[-1]}" = "SCOPE PASS" ]
+  local rows="${BATS_TEST_TMPDIR}/rows" summary="${BATS_TEST_TMPDIR}/summary"
+  awk '
+    /^## 適用範圍[[:space:]]*$/ { scope = 1; next }
+    /^## / && scope { exit }
+    scope && /^\|/ && ++row > 2 { print }
+  ' README.md >"${rows}"
+  [ "$(wc -l <"${rows}")" -ge 5 ]
+  awk -F "|" 'NF != 8 || $7 !~ /just scope/ || $5 !~ /[^[:space:]]/ { print; exit 1 }' "${rows}"
+  sed -n 's/^SUMMARY //p' <<<"${output}" >"${summary}"
+  diff -u "${rows}" "${summary}"
+}
