@@ -12,8 +12,18 @@ setup() {
 trap '' TERM INT HUP
 n=$(($(cat "${FAKE_COUNT}" 2>/dev/null || echo 0) + 1))
 echo "${n}" >"${FAKE_COUNT}"
-if [[ "${FAKE_MODE}" == hang || "${n}" -le 1 ]]; then
-  while :; do sleep 1; done
+case "${FAKE_MODE}" in
+  empty) exit 0 ;;
+  empty_once) [[ "${n}" -le 1 ]] && exit 0 ;;
+  *)
+    if [[ "${FAKE_MODE}" == hang || "${n}" -le 1 ]]; then
+      while :; do sleep 1; done
+    fi
+    ;;
+esac
+if [[ "$1 $2" == "topic type" ]]; then
+  echo "${FAKE_TYPE}"
+  exit 0
 fi
 case "$1" in
   node)
@@ -56,7 +66,7 @@ SH
     echo "${call}"
   } >"${script}"
   local start=${SECONDS}
-  run env FAKE_MODE="${mode}" FAKE_NODE="${FAKE_NODE}" \
+  run env FAKE_MODE="${mode}" FAKE_NODE="${FAKE_NODE}" FAKE_TYPE="${FAKE_TYPE}" \
     timeout --kill-after=5 "${OUTER_LIMIT}" bash "${script}" 3>&-
   ELAPSED=$((SECONDS - start))
   echo "mode=${mode} exit=${status} elapsed=${ELAPSED}s ros2_calls=$(cat "${FAKE_COUNT}" 2>/dev/null || echo 0)"
@@ -82,6 +92,39 @@ topic_override_prelude() {
 
 param_qos_prelude() {
   extract_fn endpoint_qos "${BATS_TEST_DIRNAME}/07_param_layers_qos.bats"
+}
+
+scheduler_step_prelude() {
+  local fn
+  fn="$(extract_fn wait_for_topic_type "${BATS_TEST_DIRNAME}/13_scheduler_step.bats")"
+  [[ -n "${fn}" ]] || {
+    echo "13_scheduler_step.bats defines no wait_for_topic_type"
+    return 1
+  }
+  echo "${fn}"
+}
+
+@test "13_scheduler_step wait_for_topic_type: an empty type on the first query is retried until the type appears" {
+  FAKE_NODE=/t/object_pose
+  FAKE_TYPE=pipeline_scheduler_msgs/msg/StepCommand
+  local prelude
+  prelude="$(scheduler_step_prelude)" || { echo "${prelude}"; return 1; }
+  run_bounded empty_once "${prelude}" 'wait_for_topic_type /s13/pipeline_scheduler/step_command'
+  assert_not_stuck
+  [ "${status}" -eq 0 ]
+  grep -qx 'pipeline_scheduler_msgs/msg/StepCommand' <<<"${output}"
+  [ "$(cat "${FAKE_COUNT}")" -ge 2 ]
+}
+
+@test "13_scheduler_step wait_for_topic_type: a ros2 that never returns a type makes it fail within the total limit" {
+  FAKE_NODE=/t/object_pose
+  FAKE_TYPE=pipeline_scheduler_msgs/msg/StepCommand
+  local prelude
+  prelude="$(scheduler_step_prelude)" || { echo "${prelude}"; return 1; }
+  run_bounded empty "${prelude}" 'wait_for_topic_type /s13/pipeline_scheduler/step_command'
+  assert_not_stuck
+  [ "${status}" -ne 0 ]
+  ! grep -qx 'pipeline_scheduler_msgs/msg/StepCommand' <<<"${output}"
 }
 
 @test "node_helper wait_for_endpoints: a ros2 that never exits makes it fail within the total limit" {
