@@ -25,6 +25,7 @@ fn cfg(method: OrientationMethod, normal_facing: NormalFacing) -> PoseConfig {
         method,
         normal_facing,
         min_points: 3,
+        min_singular_angle_deg: 0.0,
     }
 }
 
@@ -705,4 +706,54 @@ fn extreme_finite_distance_keeps_sign_of_toward_camera_dot_product() {
         &cfg(OrientationMethod::NormalReferenceX, NormalFacing::TowardCamera),
     );
     assert_eq!(p.normal, v(0.0, -1.0, -1e-200));
+}
+
+#[test]
+fn near_singular_uses_the_method_and_the_oriented_normal() {
+    let (s, c) = 1.0_f64.to_radians().sin_cos();
+    for (method, normal) in [
+        (OrientationMethod::NormalReferenceX, v(c, 0.0, -s)),
+        (OrientationMethod::NormalReferenceX, v(-c, 0.0, -s)),
+        (OrientationMethod::ShortestArc, v(s, 0.0, c)),
+    ] {
+        let g = geom(v(0.0, 0.0, 1.0), normal, 3);
+        let mut config = cfg(method, NormalFacing::TowardCamera);
+        config.min_singular_angle_deg = 2.0;
+        match compute_pose(&g, &config) {
+            Err(PoseError::NearSingular { angle_deg }) => {
+                assert!((angle_deg - 1.0).abs() < TOL, "{angle_deg}");
+            }
+            result => panic!("{method:?} {normal:?}: {result:?}"),
+        }
+        config.min_singular_angle_deg = 0.5;
+        pose_of(&g, &config);
+    }
+}
+
+#[test]
+fn singular_angle_accepts_safe_axes_and_zero_disables_the_guard() {
+    for (method, safe, singular) in [
+        (
+            OrientationMethod::NormalReferenceX,
+            v(0.0, 0.0, -1.0),
+            v(1.0, 0.0, 0.0),
+        ),
+        (
+            OrientationMethod::ShortestArc,
+            v(0.0, 0.0, 1.0),
+            v(0.0, 0.0, -1.0),
+        ),
+    ] {
+        let center = v(0.0, 0.0, 1.0);
+        let mut config = cfg(method, NormalFacing::AsGiven);
+        config.min_singular_angle_deg = 90.0;
+        pose_of(&geom(center, safe, 3), &config);
+        let g = geom(center, singular, 3);
+        assert_eq!(
+            compute_pose(&g, &config),
+            Err(PoseError::NearSingular { angle_deg: 0.0 })
+        );
+        config.min_singular_angle_deg = 0.0;
+        pose_of(&g, &config);
+    }
 }
