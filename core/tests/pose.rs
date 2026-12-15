@@ -370,6 +370,7 @@ fn min_points_boundary_is_inclusive() {
         method: OrientationMethod::ShortestArc,
         normal_facing: NormalFacing::AsGiven,
         min_points: 10,
+        min_singular_angle_deg: 0.0,
     };
     let ok = geom(v(0.0, 0.0, 1.0), v(0.0, 0.0, -1.0), 10);
     assert!(compute_pose(&ok, &c).is_ok(), "count == min must succeed");
@@ -703,7 +704,10 @@ fn extreme_finite_distance_keeps_sign_of_toward_camera_dot_product() {
     let g = geom(v(0.0, 0.0, 1e-200), v(0.0, 1.0, 1e-200), 3);
     let p = pose_of(
         &g,
-        &cfg(OrientationMethod::NormalReferenceX, NormalFacing::TowardCamera),
+        &cfg(
+            OrientationMethod::NormalReferenceX,
+            NormalFacing::TowardCamera,
+        ),
     );
     assert_eq!(p.normal, v(0.0, -1.0, -1e-200));
 }

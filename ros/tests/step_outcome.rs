@@ -9,6 +9,7 @@ fn cfg() -> PoseConfig {
         method: OrientationMethod::NormalReferenceX,
         normal_facing: NormalFacing::TowardCamera,
         min_points: 3,
+        min_singular_angle_deg: 0.0,
     }
 }
 

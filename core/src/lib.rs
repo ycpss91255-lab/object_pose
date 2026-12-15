@@ -52,18 +52,20 @@ pub enum NormalFacing {
     AsGiven,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PoseConfig {
     pub method: OrientationMethod,
     pub normal_facing: NormalFacing,
     pub min_points: usize,
+    pub min_singular_angle_deg: f64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PoseError {
     TooFewPoints { count: usize, min: usize },
     DegenerateNormal,
     NonFiniteCentroid,
+    NearSingular { angle_deg: f64 },
 }
 
 const UNIT_X: Vec3 = Vec3 {
@@ -122,6 +124,11 @@ pub fn compute_pose(g: &Geometry, cfg: &PoseConfig) -> Result<Pose, PoseError> {
     }
 
     let n = orient(n, c, cfg.normal_facing);
+
+    let angle_deg = singular_angle_deg(n, cfg.method);
+    if angle_deg < cfg.min_singular_angle_deg {
+        return Err(PoseError::NearSingular { angle_deg });
+    }
 
     let q = match cfg.method {
         OrientationMethod::ShortestArc => shortest_arc_from_z(n),
@@ -243,6 +250,14 @@ fn orient(n: Vec3, c: Vec3, facing: NormalFacing) -> Vec3 {
     } else {
         n
     }
+}
+
+fn singular_angle_deg(n: Vec3, method: OrientationMethod) -> f64 {
+    match method {
+        OrientationMethod::NormalReferenceX => n.y.hypot(n.z).atan2(n.x.abs()),
+        OrientationMethod::ShortestArc => n.x.hypot(n.y).atan2(-n.z),
+    }
+    .to_degrees()
 }
 
 fn shortest_arc_from_z(n: Vec3) -> Quaternion {
