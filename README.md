@@ -63,11 +63,14 @@ node 用 pipeline_scheduler v0.2.0-rc2 的整合套件 `pipeline_scheduler_step`
 
 | 結果 | 輸出 | `StepStatus` |
 |---|---|---|
-| 每項都算出姿態 | `ObjectPoseArray` | `DONE`，detail 空 |
+| 每項都算出姿態且無標記 | `ObjectPoseArray` | `DONE`，detail 空 |
+| 有接近奇異點的項目且無跳過項目 | `ObjectPoseArray`（全部項目） | `DONE`，detail 逐項列出 `NearSingular` 標記 |
 | 部分項目被跳過 | `ObjectPoseArray`（成功項） | `DONE`，detail `skipped: ` 加每個被跳過項目的 `prompt_name`、`instance_id`、錯誤 |
 | 全部失敗 | 不輸出 | `FAILED`，detail `all <n> items failed: ` 加每個失敗項目 |
 | 沒有項目 | 不輸出 | `FAILED`，detail `no items` |
 | 發布失敗 | — | `FAILED`，detail `output 'pose': publish failed: …` |
+
+接近奇異點的項目照常發布，即使全部項目都接近奇異點也回報 `DONE`。每個標記的格式為 `NearSingular prompt_name=… instance_id=… angle_deg=… min_singular_angle_deg=…`。若同一請求也有跳過的項目，detail 保留原本的 `skipped: …`，再附上標記。節點將同一請求的所有標記合併成一筆 WARN，沿用一秒節流。節流不影響各請求的 detail。
 
 - 輸入在 `StepCommand.timeout_ms` 內沒到：套件回報 `FAILED`（`input 'geometry' for request <id> did not arrive`），不計算。
 - `CONTINUOUS`：node 不做持續處理（未註冊 `on_continuous`），套件照樣回報 `STARTED`／`DONE`。
@@ -81,7 +84,7 @@ node 用 pipeline_scheduler v0.2.0-rc2 的整合套件 `pipeline_scheduler_step`
 |---|---|---|
 | `orientation.method` | `normal_reference_x`｜`shortest_arc` | `normal_reference_x` |
 | `orientation.normal_facing` | `toward_camera`｜`away_from_camera`｜`as_given` | `toward_camera` |
-| `orientation.min_singular_angle_deg` | 有限浮點數，0～90°，0 停用。定向後與奇異方向的夾角小於此值時該項失敗，等於門檻時通過 | `12.0` |
+| `orientation.min_singular_angle_deg` | 有限浮點數，0～90°，0 停用。定向後與奇異方向的夾角小於此值時標記並照常輸出，等於門檻時不標記 | `12.0` |
 | `min_points` | 正整數 | `3` |
 | `scheduler.step` | 排程器 config 的 `[[step]].name` | `object_pose` |
 | `scheduler.node` | 排程器 node 的絕對名稱（不以 `/` 結尾） | `/vision/pipeline_scheduler` |
@@ -102,7 +105,7 @@ node 用 pipeline_scheduler v0.2.0-rc2 的整合套件 `pipeline_scheduler_step`
    - `away_from_camera`：若 `n·c < 0` 則 `n ← -n`。
    - `as_given`：不改。
    - 中心點在原點（`n·c = 0`）時不翻轉。
-3. 依定向後的法向量檢查 `orientation.min_singular_angle_deg`（見〈失敗〉），通過後依 `orientation.method` 計算方向。
+3. 量出定向後法向量與最近奇異方向的夾角（`normal_reference_x` 取 ±X，`shortest_arc` 取 −Z）。小於 `orientation.min_singular_angle_deg` 時，核心在 `Pose.near_singular_angle_deg` 保留該角度。無論是否標記，都依 `orientation.method` 計算方向。
    - `normal_reference_x`：物體 z 軸＝`n`；物體 x 軸＝相機 +X 投影到垂直 `n` 的平面後正規化；若投影長度 < 1e-6（`n` 與 +X 平行），改用相機 +Y 投影；y 軸＝z × x。方向＝以 [x y z] 為行（column）的旋轉矩陣。
    - `shortest_arc`：把相機 +Z `(0,0,1)` 以最小角度轉到 `n` 的旋轉，`q = (+Z × n, 1 + n_z) = (-n_y, n_x, 0, w)`，再正規化：
      - `n_z ≥ 0`：`w = 1 + n_z`。
@@ -118,22 +121,22 @@ node 用 pipeline_scheduler v0.2.0-rc2 的整合套件 `pipeline_scheduler_step`
 
 | 條件 | 掃描範圍 | 判定準則 | 實測邊界 | 範圍外行為 | 重跑指令 |
 |---|---|---|---|---|---|
-| 傾角 θ（`normal_reference_x`） | 0～90°，朝 ±X，σ＝0.5° | 法向量 RMS ≤1°、繞法向量 RMS ≤5° | 誤差合格 0～84°，預設放行 0～78° | 與奇異方向夾角 <12° 回報 `NearSingular` | `just scope` |
+| 傾角 θ（`normal_reference_x`） | 0～90°，朝 ±X，σ＝0.5° | 法向量 RMS ≤1°、繞法向量 RMS ≤5° | 誤差合格 0～84°，預設未標記 0～78° | 與奇異方向夾角 <12° 照樣輸出並標記 `NearSingular`，下游不得依賴繞法向量的旋轉 | `just scope` |
 | 法向量雜訊（`normal_reference_x`） | θ＝45°，σ＝0～10°，間隔 1° | 姿態 RMS ≤5° | σ ≤2° 合格，3° 起超標 | 輸入無 σ，僅依單筆幾何檢查 | `just scope` |
-| 傾角 θ（`shortest_arc`） | 0～90°，朝 ±X，σ＝0.5° | 法向量 RMS ≤1°、繞法向量 RMS ≤5° | 誤差合格 12～90°，預設放行 12～90° | 與奇異方向夾角 <12° 回報 `NearSingular` | `just scope` |
+| 傾角 θ（`shortest_arc`） | 0～90°，朝 ±X，σ＝0.5° | 法向量 RMS ≤1°、繞法向量 RMS ≤5° | 誤差合格 12～90°，預設未標記 12～90° | 與奇異方向夾角 <12° 照樣輸出並標記 `NearSingular`，下游不得依賴繞法向量的旋轉 | `just scope` |
 | 法向量雜訊（`shortest_arc`） | θ＝45°，σ＝0～10°，間隔 1° | 姿態 RMS ≤5° | σ ≤1° 合格，2° 起超標 | 輸入無 σ，僅依單筆幾何檢查 | `just scope` |
 | 點數 | 0～4 | ≥ `min_points` | 3～4 通過 | 低於 3 回報 `TooFewPoints` | `just scope` |
 | 法向量長度 | 1e-12～1e-6（十倍取樣）、NaN、±inf | 分量有限且長度 ≥1e-9 | 1e-9～1e-6 通過 | 過短或非有限回報 `DegenerateNormal` | `just scope` |
 | 非有限中心點 | z＝NaN、±inf | 一律拒絕 | 3/3 拒絕 | `NonFiniteCentroid` | `just scope` |
 | 中心點距離 | z＝1e-3～1e6（十倍取樣）、1e-200、1e200 | 位置相等、單位法向量翻轉正確、四元數長度誤差 <1e-12 | 12/12 通過 | 無有限距離上限檢查，非有限回報 `NonFiniteCentroid` | `just scope` |
 
-σ＝0.5° 時法向量 RMS 約 0.708°，採 1° 作為方向誤差上限。扭轉與完整姿態採 5° 作為比較兩種方法的誤差預算。距離奇異方向 6° 時 `normal_reference_x` 已達標，`shortest_arc` 則要到 12°。共用預設值取較保守的 12°，因此前者部分誤差合格的角度也會被拒絕。使用 `shortest_arc` 時，正對相機的平面會被拒絕。
+σ＝0.5° 時法向量 RMS 約 0.708°，採 1° 作為方向誤差上限。扭轉與完整姿態採 5° 作為比較兩種方法的誤差預算。距離奇異方向 6° 時 `normal_reference_x` 已達標，`shortest_arc` 則要到 12°。共用預設值取較保守的 12°，因此前者部分誤差合格的角度也會被標記。使用 `shortest_arc` 時，正對相機的平面會照樣輸出並標記。
 
-輸出的角度與雜訊列以 PASS／FAIL 表示誤差是否達標。傾角列另以未加雜訊的法向量套用預設門檻，列出 OK 或 `NearSingular`。節點只看單筆輸入，無法由一個法向量推算 σ。最後的 `SCOPE PASS` 表示預設門檻擋下所有傾角超標取樣點，且各項輸入檢查符合預期。
+輸出的角度與雜訊列以 PASS／FAIL 表示誤差是否達標。傾角列另以未加雜訊的法向量套用預設門檻，列出 OK 或 `NearSingular`。節點只看單筆輸入，無法由一個法向量推算 σ。最後的 `SCOPE PASS` 表示預設門檻標記所有傾角超標取樣點並保留姿態，且各項輸入檢查符合預期。
 
 ## 限制
 
-- **單一平面只決定法向量方向（2 個自由度）。** 繞法向量的旋轉（類似 yaw）無法由單一平面決定；輸出中這部分只是所選方法的慣例，**不具物理意義，下游不應解讀為物體朝向**。
+- **單一平面只決定法向量方向（2 個自由度）。** 單靠平面無法決定繞法向量的旋轉。這個角度取決於所選方法的慣例，在任何情況下都不保證有意義，接近奇異點時更不可信。**下游不得依賴這個自由度來判斷物體朝向，即使沒有標記也一樣。**
 - 因此 pose_compare 第一版只比較位置（xyz）。
 - 各方法的奇異點：`shortest_arc` 在 `n` 接近 −Z（平面正對相機，配合 `toward_camera` 時最常見）時，法向量的微小雜訊會讓繞法向量的那部分大幅跳動；`normal_reference_x` 的奇異點在 `n` 接近 ±X（平面側對相機，本來就幾乎看不到）。這也是預設選 `normal_reference_x` 的理由。
 - 之後若需要完整方向，要有額外特徵，例如第二個平面、主軸（PCA）或 3D 模型對位。
@@ -147,7 +150,6 @@ node 用 pipeline_scheduler v0.2.0-rc2 的整合套件 `pipeline_scheduler_step`
 | 點數 < `min_points` | `TooFewPoints { count, min }` |
 | 法向量退化：任一分量非有限（NaN/inf），或長度 < 1e-9（長度依〈計算步驟〉1 計算；分量極大時長度可能是 inf，視為夠長、不算退化） | `DegenerateNormal` |
 | 中心點任一分量非有限 | `NonFiniteCentroid` |
-| 定向後法向量與最近奇異方向的夾角 < `orientation.min_singular_angle_deg`（`normal_reference_x` 取 ±X，`shortest_arc` 取 −Z） | `NearSingular { angle_deg }` |
 
 上游平面未計算時，`ObjectGeometry.plane` 各欄位皆為 NaN，落在「法向量退化」→ `DegenerateNormal` → 該項被跳過（若所有項目皆如此則整個請求 FAILED）。
 
