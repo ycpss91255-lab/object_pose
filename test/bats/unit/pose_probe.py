@@ -33,6 +33,8 @@ TILT = ("tilt", 1, (0.0, 0.0, 1.0), (10, 1), (0.6, 0.0, -0.8, 1.0))
 
 CASES = {
     "mixed": [CUP, BOX],
+    "near_pair": [CUP, TILT],
+    "near_mixed": [CUP, BOX, TILT],
     "good": [CUP],
     "tilted": [TILT],
     "all_bad": [BOX, BAG],

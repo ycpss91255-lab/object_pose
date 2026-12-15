@@ -153,3 +153,31 @@ no_warn_failure() {
   echo "after one more empty input > 1 s later: ${n} WARN record(s)"
   [ "${n}" -eq 2 ] || { rosout_records "${ROS_WARN}"; false; }
 }
+
+@test "NearSingular produces one throttled WARN naming both poses, angles and threshold on /rosout" {
+  export ROS_DOMAIN_ID=229
+  start_rosout
+  start_run --params-file "$(repo_params)" -p orientation.method:=shortest_arc \
+    -p orientation.min_singular_angle_deg:=40.0
+  send_case near_pair 5 1.5
+  wait_for_warn || no_warn_failure "5 near-singular requests"
+  local w
+  w="$(rosout_records "${ROS_WARN}")"
+  echo "${w}"
+  [ "$(warn_count)" -eq 1 ]
+  expect_singular_marker "${w}" cup 7 0 40
+  expect_singular_marker "${w}" tilt 1 36.87 40
+  [ "${RECEIVED_COUNT}" -eq 5 ]
+}
+
+@test "NearSingular emits no WARN at zero threshold" {
+  export ROS_DOMAIN_ID=230
+  start_rosout
+  start_run --params-file "$(repo_params)" -p orientation.method:=shortest_arc \
+    -p orientation.min_singular_angle_deg:=0.0
+  exchange good
+  sleep 1
+  [ "$(warn_count)" -eq 0 ]
+  send_case empty 1
+  wait_for_warn || no_warn_failure "recorder control"
+}

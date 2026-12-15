@@ -327,14 +327,14 @@ assert isinstance(v, int) and not isinstance(v, bool) and v > 0, repr(v)
   [ "${status}" -eq 1 ]
 }
 
-@test "default orientation.min_singular_angle_deg enables protection and matches README" {
+@test "default orientation.min_singular_angle_deg is 12 degrees and matches README" {
   python3 - "${CONFIG}" "${RS_SRC}/README.md" <<'PY'
 import sys
 import yaml
 
 key = "min_singular_angle_deg"
 angle = yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"]["orientation"][key]
-assert isinstance(angle, float) and 0 < angle < 90, angle
+assert isinstance(angle, float) and angle == 12.0, angle
 rows = [line.split("|") for line in open(sys.argv[2]) if line.startswith("| `orientation." + key + "` |")]
 assert len(rows) == 1, rows
 assert float(rows[0][-2].strip(" `")) == angle, rows

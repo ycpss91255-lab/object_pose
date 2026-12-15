@@ -232,3 +232,17 @@ def rot_z(q):
 exec(sys.argv[2])
 ' "${RECEIVED}" "$1"
 }
+
+expect_singular_marker() {
+  python3 - "$@" <<'PY'
+import re
+import sys
+
+text, name, instance, angle, limit = sys.argv[1:]
+prefix = f"NearSingular prompt_name={name} instance_id={instance}"
+matches = re.findall(re.escape(prefix) + r" angle_deg=([0-9.]+) min_singular_angle_deg=([0-9.]+)", text)
+assert len(matches) == 1, text
+actual, threshold = map(float, matches[0])
+assert abs(actual - float(angle)) < 0.01 and threshold == float(limit), text
+PY
+}

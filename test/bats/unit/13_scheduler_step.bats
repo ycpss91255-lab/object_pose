@@ -260,12 +260,47 @@ exits_naming() {
   exits_naming scheduler.input_buffer
 }
 
-@test "min_singular_angle_deg override reports NearSingular in FAILED detail and log" {
+@test "NearSingular publishes every pose and reports DONE with each angle below the override" {
   export ROS_DOMAIN_ID=226
   start_sched_run -p orientation.method:=shortest_arc -p orientation.min_singular_angle_deg:=40.0
-  send_case tilted 1
-  expect_states req-1 "${ST_STARTED} ${ST_FAILED}"
-  [ "${RECEIVED_COUNT}" -eq 0 ]
-  detail_of req-1 "${ST_FAILED}" | grep -F NearSingular
-  grep -F NearSingular "${NODE_LOG}"
+  send_case near_pair 1
+  expect_states req-1 "${ST_STARTED} ${ST_DONE}"
+  [ "${RECEIVED_COUNT}" -eq 1 ]
+  RECEIVED="${RECEIVED_ALL}"
+  check_received '
+assert [(p["prompt_name"], p["instance_id"]) for p in poses] == [("cup", 7), ("tilt", 1)], poses
+for p, n in zip(poses, [[0, 0, -1], [0.6, 0, -0.8]]):
+    assert close(p["normal"], n) and close(rot_z(p["orientation"]), n), p
+'
+  local d
+  d="$(detail_of req-1 "${ST_DONE}")"
+  expect_singular_marker "${d}" cup 7 0 40
+  expect_singular_marker "${d}" tilt 1 36.87 40
+  [[ "${d}" != *skipped* ]]
+}
+
+@test "NearSingular and skipped items both appear in DONE detail alongside a safe pose" {
+  export ROS_DOMAIN_ID=227
+  start_sched_run -p orientation.method:=shortest_arc
+  exchange near_mixed
+  expect_states req-1 "${ST_STARTED} ${ST_DONE}"
+  local d
+  d="$(detail_of req-1 "${ST_DONE}")"
+  expect_singular_marker "${d}" cup 7 0 12
+  grep -F 'skipped:' <<<"${d}" | grep -F 'prompt_name=box instance_id=8 (DegenerateNormal)'
+  [[ "${d}" != *tilt* ]]
+  check_received '
+assert [(p["prompt_name"], p["instance_id"]) for p in poses] == [("cup", 7), ("tilt", 1)], poses
+'
+}
+
+@test "NearSingular marking is disabled at zero even on the singular axis" {
+  export ROS_DOMAIN_ID=228
+  start_sched_run -p orientation.method:=shortest_arc -p orientation.min_singular_angle_deg:=0.0
+  exchange good
+  expect_states req-1 "${ST_STARTED} ${ST_DONE}"
+  [ -z "$(detail_of req-1 "${ST_DONE}")" ]
+  check_received '
+assert [(p["prompt_name"], p["instance_id"]) for p in poses] == [("cup", 7)], poses
+'
 }
