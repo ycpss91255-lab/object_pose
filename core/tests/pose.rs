@@ -723,19 +723,20 @@ fn near_singular_uses_the_method_and_the_oriented_normal() {
         let g = geom(v(0.0, 0.0, 1.0), normal, 3);
         let mut config = cfg(method, NormalFacing::TowardCamera);
         config.min_singular_angle_deg = 2.0;
-        match compute_pose(&g, &config) {
-            Err(PoseError::NearSingular { angle_deg }) => {
-                assert!((angle_deg - 1.0).abs() < TOL, "{angle_deg}");
-            }
-            result => panic!("{method:?} {normal:?}: {result:?}"),
-        }
+        let marked = pose_of(&g, &config);
         config.min_singular_angle_deg = 0.5;
-        pose_of(&g, &config);
+        let safe = pose_of(&g, &config);
+        let angle = marked.near_singular_angle_deg.expect("missing angle");
+        assert!((angle - 1.0).abs() < TOL, "{angle}");
+        assert_eq!(safe.near_singular_angle_deg, None);
+        assert_eq!(marked.position, g.centroid);
+        assert_eq!(marked.normal, safe.normal);
+        assert_eq!(marked.orientation, safe.orientation);
     }
 }
 
 #[test]
-fn singular_angle_accepts_safe_axes_and_zero_disables_the_guard() {
+fn singular_angle_keeps_exact_axes_and_zero_disables_marking() {
     for (method, safe, singular) in [
         (
             OrientationMethod::NormalReferenceX,
@@ -751,13 +752,16 @@ fn singular_angle_accepts_safe_axes_and_zero_disables_the_guard() {
         let center = v(0.0, 0.0, 1.0);
         let mut config = cfg(method, NormalFacing::AsGiven);
         config.min_singular_angle_deg = 90.0;
-        pose_of(&geom(center, safe, 3), &config);
+        let unmarked = pose_of(&geom(center, safe, 3), &config);
+        assert_eq!(unmarked.near_singular_angle_deg, None);
         let g = geom(center, singular, 3);
-        assert_eq!(
-            compute_pose(&g, &config),
-            Err(PoseError::NearSingular { angle_deg: 0.0 })
-        );
+        let marked = pose_of(&g, &config);
         config.min_singular_angle_deg = 0.0;
-        pose_of(&g, &config);
+        let disabled = pose_of(&g, &config);
+        assert_eq!(marked.near_singular_angle_deg, Some(0.0));
+        assert_eq!(disabled.near_singular_angle_deg, None);
+        assert_eq!(marked.position, disabled.position);
+        assert_eq!(marked.normal, disabled.normal);
+        assert_eq!(marked.orientation, disabled.orientation);
     }
 }
