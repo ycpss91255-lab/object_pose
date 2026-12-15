@@ -166,7 +166,7 @@ just e2e
 
 指令會建置 Docker 測試映像，在使用 bridge 網路、private IPC 與 `ROS_DOMAIN_ID=230` 的容器內用 colcon 建置節點，再透過 `object_pose.launch.xml` 載入 `config/object_pose.param.yaml`。腳本等到通訊端點就緒後，扮演排程器送出一次 `ONCE` 的 `StepCommand`，並送出由 `example/input.yaml` 建立、具有相同 `request_id` 的 `ObjectGeometryArray`。
 
-`cup` 的平面有效，`output/pose` 應只回傳它的姿態。`box` 的平面係數為 NaN，節點應在 `StepStatus.detail` 說明跳過原因。腳本依 `example/expected.yaml` 逐項比對，位置、法向量與四元數（x、y、z、w）各分量的絕對容差為 `1e-6`，其餘欄位須完全相符。可用 `E2E_EXPECTED` 指定另一份預期檔。比對不符時，該欄會標記 `NG`，最後印出 `E2E FAIL` 並以非零結束碼退出。
+`cup` 的平面有效，`output/pose` 應只回傳它的姿態。`box` 的平面係數為 NaN，節點應在 `StepStatus.detail` 說明跳過原因。腳本依 `example/expected.yaml` 逐項比對，位置、法向量與四元數各分量的絕對容差為 `1e-6`；四元數欄位 `orientation_xyzw` 依 x、y、z、w 排列，所以 `[1.0, 0.0, 0.0, 0.0]` 是繞 x 軸轉 180 度，不是單位四元數，其餘欄位須完全相符。可用 `E2E_EXPECTED` 指定另一份預期檔。比對不符時，該欄會標記 `NG`，最後印出 `E2E FAIL` 並以非零結束碼退出。
 
 成功時結束碼為 0，完整輸出如下。
 
@@ -176,7 +176,7 @@ objects[0].prompt_name actual=cup expected=cup tolerance=exact OK
 objects[0].instance_id actual=7 expected=7 tolerance=exact OK
 objects[0].position actual=[0.1, 0.2, 1.0] expected=[0.1, 0.2, 1.0] tolerance=1e-06 OK
 objects[0].normal actual=[0.0, 0.0, -1.0] expected=[0.0, 0.0, -1.0] tolerance=1e-06 OK
-objects[0].orientation actual=[1.0, 0.0, 0.0, 0.0] expected=[1.0, 0.0, 0.0, 0.0] tolerance=1e-06 OK
+objects[0].orientation_xyzw actual=[1.0, 0.0, 0.0, 0.0] expected=[1.0, 0.0, 0.0, 0.0] tolerance=1e-06 OK
 StepStatus.status actual=DONE expected=DONE tolerance=exact OK
 StepStatus.detail actual=skipped: prompt_name=box instance_id=8 (DegenerateNormal) expected=skipped: prompt_name=box instance_id=8 (DegenerateNormal) tolerance=exact OK
 E2E PASS

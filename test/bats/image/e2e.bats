@@ -30,7 +30,7 @@ run_e2e() {
   [ "${status}" -eq 0 ]
   [ "${lines[-1]}" = "E2E PASS" ]
   local field
-  for field in position normal orientation StepStatus.status StepStatus.detail; do
+  for field in position normal orientation_xyzw StepStatus.status StepStatus.detail; do
     grep -F "${field} " <<<"${output}" |
       grep -Eq ' actual=.+ expected=.+ tolerance=.+ OK$'
   done
@@ -43,6 +43,38 @@ run_e2e() {
   [ "${status}" -ne 0 ]
   [ "${lines[-1]}" = "E2E FAIL" ]
   grep -Eq 'position actual=.+ expected=.+ tolerance=.+ NG$' <<<"${output}"
+}
+
+@test "e2e: an interrupted run keeps its log under target and ends with FAIL" {
+  local repo="${BATS_TEST_TMPDIR}/interrupted"
+  mkdir -p "${repo}/script/local"
+  cp script/local/e2e.sh script/local/_compose.sh "${repo}/script/local/"
+  printf '%s\n' '#!/usr/bin/env bash' 'echo "tmpdir=${TMPDIR:-}"' 'kill -TERM "${PPID}"' \
+    >"${repo}/script/build.sh"
+  chmod +x "${repo}/script/build.sh"
+  run "${repo}/script/local/e2e.sh"
+  echo "${output}"
+  [ "${status}" -ne 0 ]
+  [ "${lines[-1]}" = "E2E FAIL" ]
+  grep -Fx "tmpdir=${repo}/target" <<<"${output}"
+  [ -z "$(ls -A "${repo}/target")" ]
+}
+
+@test "e2e: an interrupted container run still reports its log and ends with FAIL" {
+  local repo="${BATS_TEST_TMPDIR}/interrupted-run"
+  mkdir -p "${repo}/script/local" "${repo}/example" "${repo}/bin"
+  cp script/local/e2e.sh script/local/_compose.sh "${repo}/script/local/"
+  cp example/expected.yaml "${repo}/example/"
+  printf '%s\n' '#!/usr/bin/env bash' >"${repo}/script/build.sh"
+  printf '%s\n' '#!/usr/bin/env bash' 'echo run-diagnostic >&2' 'kill -TERM "${PPID}"' \
+    >"${repo}/bin/docker"
+  chmod +x "${repo}/script/build.sh" "${repo}/bin/docker"
+  PATH="${repo}/bin:${PATH}" run "${repo}/script/local/e2e.sh"
+  echo "${output}"
+  [ "${status}" -ne 0 ]
+  [ "${lines[-1]}" = "E2E FAIL" ]
+  grep -Fx "run-diagnostic" <<<"${output}"
+  [ -z "$(ls -A "${repo}/target")" ]
 }
 
 @test "e2e: example files total less than 64 KiB" {

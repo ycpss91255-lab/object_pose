@@ -70,8 +70,8 @@ def compare(poses, status, expected):
         check(prefix + "prompt_name", pose.prompt_name, obj["prompt_name"])
         check(prefix + "instance_id", pose.instance_id, obj["instance_id"])
         for field, vector in (("position", pose.pose.position), ("normal", pose.normal),
-                              ("orientation", pose.pose.orientation)):
-            axes = "xyzw" if field == "orientation" else "xyz"
+                              ("orientation_xyzw", pose.pose.orientation)):
+            axes = "xyzw" if field == "orientation_xyzw" else "xyz"
             check(prefix + field, [getattr(vector, axis) for axis in axes],
                   obj[field], expected["tolerance"])
     state = "DONE" if status.state == StepStatus.DONE else "FAILED"
