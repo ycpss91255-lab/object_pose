@@ -1,4 +1,4 @@
-use node_core::{ArrayError, PoseArrayOutput, SkippedItem};
+use node_core::{ArrayError, PoseArrayOutput, PoseItem, SkippedItem};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StepReport {
@@ -34,12 +34,30 @@ pub enum StepOutcome {
     Failed(String),
 }
 
-pub fn step_outcome(report: &StepReport) -> StepOutcome {
+pub fn singular_markers(poses: &[PoseItem], min_singular_angle_deg: f64) -> String {
+    poses
+        .iter()
+        .filter_map(|item| {
+            let angle_deg = item.pose.near_singular_angle_deg?;
+            Some(format!(
+                "NearSingular prompt_name={} instance_id={} angle_deg={angle_deg} min_singular_angle_deg={min_singular_angle_deg}",
+                item.prompt_name, item.instance_id
+            ))
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+pub fn step_outcome(report: &StepReport, markers: String) -> StepOutcome {
     match report {
-        StepReport::Succeeded { skipped } if skipped.is_empty() => StepOutcome::Done,
-        StepReport::Succeeded { skipped } => {
-            StepOutcome::DoneWith(format!("skipped: {}", describe(skipped)))
-        }
+        StepReport::Succeeded { skipped } => match (skipped.is_empty(), markers.is_empty()) {
+            (true, true) => StepOutcome::Done,
+            (true, false) => StepOutcome::DoneWith(markers),
+            (false, true) => StepOutcome::DoneWith(format!("skipped: {}", describe(skipped))),
+            (false, false) => {
+                StepOutcome::DoneWith(format!("skipped: {}; {markers}", describe(skipped)))
+            }
+        },
         StepReport::Failed { reason, skipped } if skipped.is_empty() => {
             StepOutcome::Failed(reason.clone())
         }

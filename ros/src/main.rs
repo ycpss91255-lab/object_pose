@@ -5,7 +5,9 @@ use std::time::Duration;
 use node_core::{compute_pose_array, NormalFacing, OrientationMethod, PoseConfig};
 use node_ros::mapping::{geometry_items, pose_array};
 use node_ros::rclrs::*;
-use node_ros::step::{describe, step_outcome, step_report, StepOutcome, StepReport};
+use node_ros::step::{
+    describe, singular_markers, step_outcome, step_report, StepOutcome, StepReport,
+};
 use pipeline_scheduler_step::ros::{StepNode, StepRequest};
 use ros_env::vision_interfaces::msg::{ObjectGeometryArray, ObjectPoseArray};
 
@@ -106,6 +108,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             ),
             StepReport::Succeeded { .. } => {}
         }
+        let mut markers = String::new();
         if let Ok(out) = &result {
             if let Err(e) = publisher.publish(pose_array(&msg.header, &out.poses)) {
                 log_error!(
@@ -115,8 +118,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 req.failed(&format!("output 'pose': publish failed: {e}"));
                 return;
             }
+            markers = singular_markers(&out.poses, config.min_singular_angle_deg);
+            if !markers.is_empty() {
+                log::warn!(
+                    "input/geometry: request '{}': {markers}",
+                    msg.header.request_id
+                );
+            }
         }
-        match step_outcome(&report) {
+        match step_outcome(&report, markers) {
             StepOutcome::Done => req.done(),
             StepOutcome::DoneWith(detail) => req.done_with(&detail),
             StepOutcome::Failed(reason) => req.failed(&reason),

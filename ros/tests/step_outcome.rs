@@ -56,7 +56,10 @@ fn few(prompt: &str, id: u32) -> GeometryItem {
 }
 
 fn outcome(items: &[GeometryItem]) -> StepOutcome {
-    step_outcome(&step_report(&compute_pose_array(items, &cfg())))
+    step_outcome(
+        &step_report(&compute_pose_array(items, &cfg())),
+        String::new(),
+    )
 }
 
 fn at(text: &str, needle: &str) -> usize {

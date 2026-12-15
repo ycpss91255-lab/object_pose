@@ -132,7 +132,7 @@
               "format": "finite",
               "minimum": 0,
               "maximum": 90,
-              "description": "Minimum angular distance in degrees from the method's singular directions after normal facing. Zero disables the check."
+              "description": "Mark poses closer than this many degrees to a singular direction after normal facing. Zero disables marking. Marked poses are still published."
             },
             "normal_facing": {
               "type": "string",
