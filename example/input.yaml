@@ -1,0 +1,19 @@
+header:
+  request_id: e2e-1
+  stamp: {sec: 12, nanosec: 34}
+  frame_id: camera
+geometries:
+  - prompt_name: cup
+    instance_id: 7
+    centroid: {x: 0.1, y: 0.2, z: 1.0}
+    points: {width: 10, height: 2}
+    plane: {coef: [0.0, 0.0, -1.0, 1.0]}
+    plane_inlier_ratio: 1.0
+    plane_rmse: 0.0
+  - prompt_name: box
+    instance_id: 8
+    centroid: {x: 0.0, y: 0.0, z: 1.0}
+    points: {width: 10, height: 1}
+    plane: {coef: [.nan, .nan, .nan, .nan]}
+    plane_inlier_ratio: .nan
+    plane_rmse: .nan
