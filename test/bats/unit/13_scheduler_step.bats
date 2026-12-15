@@ -259,3 +259,13 @@ exits_naming() {
   run_with -p scheduler.input_buffer:=0
   exits_naming scheduler.input_buffer
 }
+
+@test "min_singular_angle_deg override reports NearSingular in FAILED detail and log" {
+  export ROS_DOMAIN_ID=226
+  start_sched_run -p orientation.method:=shortest_arc -p orientation.min_singular_angle_deg:=40.0
+  send_case tilted 1
+  expect_states req-1 "${ST_STARTED} ${ST_FAILED}"
+  [ "${RECEIVED_COUNT}" -eq 0 ]
+  detail_of req-1 "${ST_FAILED}" | grep -F NearSingular
+  grep -F NearSingular "${NODE_LOG}"
+}
