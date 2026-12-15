@@ -679,3 +679,30 @@ fn all_nan_plane_is_degenerate_normal() {
         }
     }
 }
+
+#[test]
+fn extreme_finite_distances_preserve_position_normal_and_rotation() {
+    for z in [1e-200, 1e-3, 1e6, 1e200] {
+        let g = geom(v(0.0, 0.0, z), v(0.0, 3e200, 4e200), 3);
+        for method in [
+            OrientationMethod::NormalReferenceX,
+            OrientationMethod::ShortestArc,
+        ] {
+            let p = pose_of(&g, &cfg(method, NormalFacing::TowardCamera));
+            assert_eq!(p.position, g.centroid);
+            assert_vec((p.normal.x, p.normal.y, p.normal.z), (0.0, -0.6, -0.8));
+            assert_vec(rotate(&p.orientation, Z), (0.0, -0.6, -0.8));
+            assert_quat(&p.orientation, (0.9_f64.sqrt(), 0.0, 0.0, 0.1_f64.sqrt()));
+        }
+    }
+}
+
+#[test]
+fn extreme_finite_distance_keeps_sign_of_toward_camera_dot_product() {
+    let g = geom(v(0.0, 0.0, 1e-200), v(0.0, 1.0, 1e-200), 3);
+    let p = pose_of(
+        &g,
+        &cfg(OrientationMethod::NormalReferenceX, NormalFacing::TowardCamera),
+    );
+    assert_eq!(p.normal, v(0.0, -1.0, -1e-200));
+}
