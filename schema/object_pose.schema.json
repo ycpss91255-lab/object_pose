@@ -127,6 +127,13 @@
               ],
               "description": "How the orientation is derived from the plane normal."
             },
+            "min_singular_angle_deg": {
+              "type": "number",
+              "format": "finite",
+              "minimum": 0,
+              "maximum": 90,
+              "description": "Mark poses closer than this many degrees to a singular direction after normal facing. Zero disables marking. Marked poses are still published."
+            },
             "normal_facing": {
               "type": "string",
               "enum": [
@@ -139,7 +146,8 @@
           },
           "required": [
             "method",
-            "normal_facing"
+            "normal_facing",
+            "min_singular_angle_deg"
           ],
           "additionalProperties": false
         },

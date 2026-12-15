@@ -36,6 +36,7 @@ pub struct Geometry {
 pub struct Pose {
     pub position: Vec3,
     pub orientation: Quaternion,
+    pub near_singular_angle_deg: Option<f64>,
     pub normal: Vec3,
 }
 
@@ -52,11 +53,12 @@ pub enum NormalFacing {
     AsGiven,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PoseConfig {
     pub method: OrientationMethod,
     pub normal_facing: NormalFacing,
     pub min_points: usize,
+    pub min_singular_angle_deg: f64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -123,6 +125,8 @@ pub fn compute_pose(g: &Geometry, cfg: &PoseConfig) -> Result<Pose, PoseError> {
 
     let n = orient(n, c, cfg.normal_facing);
 
+    let angle_deg = singular_angle_deg(n, cfg.method);
+
     let q = match cfg.method {
         OrientationMethod::ShortestArc => shortest_arc_from_z(n),
         OrientationMethod::NormalReferenceX => normal_reference_x(n),
@@ -131,6 +135,7 @@ pub fn compute_pose(g: &Geometry, cfg: &PoseConfig) -> Result<Pose, PoseError> {
     Ok(Pose {
         position: c,
         orientation: canonical(q),
+        near_singular_angle_deg: (angle_deg < cfg.min_singular_angle_deg).then_some(angle_deg),
         normal: n,
     })
 }
@@ -221,7 +226,18 @@ fn unit_normal(n: Vec3) -> Option<Vec3> {
 }
 
 fn orient(n: Vec3, c: Vec3, facing: NormalFacing) -> Vec3 {
-    let d = dot(n, c);
+    let m = max_abs(&[c.x, c.y, c.z]);
+    if m == 0.0 {
+        return n;
+    }
+    let d = dot(
+        n,
+        Vec3 {
+            x: c.x / m,
+            y: c.y / m,
+            z: c.z / m,
+        },
+    );
     let flip = match facing {
         NormalFacing::TowardCamera => d > 0.0,
         NormalFacing::AwayFromCamera => d < 0.0,
@@ -232,6 +248,14 @@ fn orient(n: Vec3, c: Vec3, facing: NormalFacing) -> Vec3 {
     } else {
         n
     }
+}
+
+fn singular_angle_deg(n: Vec3, method: OrientationMethod) -> f64 {
+    match method {
+        OrientationMethod::NormalReferenceX => n.y.hypot(n.z).atan2(n.x.abs()),
+        OrientationMethod::ShortestArc => n.x.hypot(n.y).atan2(-n.z),
+    }
+    .to_degrees()
 }
 
 fn shortest_arc_from_z(n: Vec3) -> Quaternion {

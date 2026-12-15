@@ -31,6 +31,7 @@ fn cfg() -> PoseConfig {
         method: OrientationMethod::NormalReferenceX,
         normal_facing: NormalFacing::TowardCamera,
         min_points: 3,
+        min_singular_angle_deg: 0.0,
     }
 }
 
@@ -114,6 +115,7 @@ fn each_pose_uses_the_given_config() {
         method: OrientationMethod::ShortestArc,
         normal_facing: NormalFacing::AwayFromCamera,
         min_points: 3,
+        min_singular_angle_deg: 0.0,
     };
     let items = [item("a", 1, good_a()), item("b", 2, good_b())];
     let out = compute_pose_array(&items, &c).expect("should succeed");

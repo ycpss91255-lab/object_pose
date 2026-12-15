@@ -9,6 +9,7 @@ fn cfg() -> PoseConfig {
         method: OrientationMethod::NormalReferenceX,
         normal_facing: NormalFacing::TowardCamera,
         min_points: 3,
+        min_singular_angle_deg: 0.0,
     }
 }
 
@@ -55,7 +56,10 @@ fn few(prompt: &str, id: u32) -> GeometryItem {
 }
 
 fn outcome(items: &[GeometryItem]) -> StepOutcome {
-    step_outcome(&step_report(&compute_pose_array(items, &cfg())))
+    step_outcome(
+        &step_report(&compute_pose_array(items, &cfg())),
+        String::new(),
+    )
 }
 
 fn at(text: &str, needle: &str) -> usize {

@@ -25,6 +25,7 @@ fn cfg(method: OrientationMethod, normal_facing: NormalFacing) -> PoseConfig {
         method,
         normal_facing,
         min_points: 3,
+        min_singular_angle_deg: 0.0,
     }
 }
 
@@ -369,6 +370,7 @@ fn min_points_boundary_is_inclusive() {
         method: OrientationMethod::ShortestArc,
         normal_facing: NormalFacing::AsGiven,
         min_points: 10,
+        min_singular_angle_deg: 0.0,
     };
     let ok = geom(v(0.0, 0.0, 1.0), v(0.0, 0.0, -1.0), 10);
     assert!(compute_pose(&ok, &c).is_ok(), "count == min must succeed");
@@ -677,5 +679,89 @@ fn all_nan_plane_is_degenerate_normal() {
             let r = compute_pose(&g, &cfg(method, facing));
             assert_eq!(r.err(), Some(PoseError::DegenerateNormal));
         }
+    }
+}
+
+#[test]
+fn extreme_finite_distances_preserve_position_normal_and_rotation() {
+    for z in [1e-200, 1e-3, 1e6, 1e200] {
+        let g = geom(v(0.0, 0.0, z), v(0.0, 3e200, 4e200), 3);
+        for method in [
+            OrientationMethod::NormalReferenceX,
+            OrientationMethod::ShortestArc,
+        ] {
+            let p = pose_of(&g, &cfg(method, NormalFacing::TowardCamera));
+            assert_eq!(p.position, g.centroid);
+            assert_vec((p.normal.x, p.normal.y, p.normal.z), (0.0, -0.6, -0.8));
+            assert_vec(rotate(&p.orientation, Z), (0.0, -0.6, -0.8));
+            assert_quat(&p.orientation, (0.9_f64.sqrt(), 0.0, 0.0, 0.1_f64.sqrt()));
+        }
+    }
+}
+
+#[test]
+fn extreme_finite_distance_keeps_sign_of_toward_camera_dot_product() {
+    let g = geom(v(0.0, 0.0, 1e-200), v(0.0, 1.0, 1e-200), 3);
+    let p = pose_of(
+        &g,
+        &cfg(
+            OrientationMethod::NormalReferenceX,
+            NormalFacing::TowardCamera,
+        ),
+    );
+    assert_eq!(p.normal, v(0.0, -1.0, -1e-200));
+}
+
+#[test]
+fn near_singular_uses_the_method_and_the_oriented_normal() {
+    let (s, c) = 1.0_f64.to_radians().sin_cos();
+    for (method, normal) in [
+        (OrientationMethod::NormalReferenceX, v(c, 0.0, -s)),
+        (OrientationMethod::NormalReferenceX, v(-c, 0.0, -s)),
+        (OrientationMethod::ShortestArc, v(s, 0.0, c)),
+    ] {
+        let g = geom(v(0.0, 0.0, 1.0), normal, 3);
+        let mut config = cfg(method, NormalFacing::TowardCamera);
+        config.min_singular_angle_deg = 2.0;
+        let marked = pose_of(&g, &config);
+        config.min_singular_angle_deg = 0.5;
+        let safe = pose_of(&g, &config);
+        let angle = marked.near_singular_angle_deg.expect("missing angle");
+        assert!((angle - 1.0).abs() < TOL, "{angle}");
+        assert_eq!(safe.near_singular_angle_deg, None);
+        assert_eq!(marked.position, g.centroid);
+        assert_eq!(marked.normal, safe.normal);
+        assert_eq!(marked.orientation, safe.orientation);
+    }
+}
+
+#[test]
+fn singular_angle_keeps_exact_axes_and_zero_disables_marking() {
+    for (method, safe, singular) in [
+        (
+            OrientationMethod::NormalReferenceX,
+            v(0.0, 0.0, -1.0),
+            v(1.0, 0.0, 0.0),
+        ),
+        (
+            OrientationMethod::ShortestArc,
+            v(0.0, 0.0, 1.0),
+            v(0.0, 0.0, -1.0),
+        ),
+    ] {
+        let center = v(0.0, 0.0, 1.0);
+        let mut config = cfg(method, NormalFacing::AsGiven);
+        config.min_singular_angle_deg = 90.0;
+        let unmarked = pose_of(&geom(center, safe, 3), &config);
+        assert_eq!(unmarked.near_singular_angle_deg, None);
+        let g = geom(center, singular, 3);
+        let marked = pose_of(&g, &config);
+        config.min_singular_angle_deg = 0.0;
+        let disabled = pose_of(&g, &config);
+        assert_eq!(marked.near_singular_angle_deg, Some(0.0));
+        assert_eq!(disabled.near_singular_angle_deg, None);
+        assert_eq!(marked.position, disabled.position);
+        assert_eq!(marked.normal, disabled.normal);
+        assert_eq!(marked.orientation, disabled.orientation);
     }
 }

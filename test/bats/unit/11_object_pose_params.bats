@@ -132,7 +132,7 @@ import sys, yaml
 p = yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"]
 print(sorted(p))
 assert sorted(p) == ["min_points", "orientation", "qos", "scheduler", "topics"], sorted(p)
-assert sorted(p["orientation"]) == ["method", "normal_facing"], sorted(p["orientation"])
+assert sorted(p["orientation"]) == ["method", "min_singular_angle_deg", "normal_facing"], sorted(p["orientation"])
 ' "${CONFIG}"
   echo "${output}"
   [ "${status}" -eq 0 ]
@@ -325,4 +325,42 @@ assert isinstance(v, int) and not isinstance(v, bool) and v > 0, repr(v)
   [ "${status}" -eq 1 ]
   validate "$(edited scheduler.wiring.bogus 1)"
   [ "${status}" -eq 1 ]
+}
+
+@test "default orientation.min_singular_angle_deg is 12 degrees and matches README" {
+  python3 - "${CONFIG}" "${RS_SRC}/README.md" <<'PY'
+import sys
+import yaml
+
+key = "min_singular_angle_deg"
+angle = yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"]["orientation"][key]
+assert isinstance(angle, float) and angle == 12.0, angle
+rows = [line.split("|") for line in open(sys.argv[2]) if line.startswith("| `orientation." + key + "` |")]
+assert len(rows) == 1, rows
+assert float(rows[0][-2].strip(" `")) == angle, rows
+PY
+}
+
+@test "schema requires orientation.min_singular_angle_deg" {
+  param_get orientation.min_singular_angle_deg
+  validate "$(edited orientation.min_singular_angle_deg)"
+  [ "${status}" -eq 1 ]
+  grep -qF min_singular_angle_deg <<<"${output}"
+}
+
+@test "schema accepts min_singular_angle_deg at both endpoints and a fractional angle" {
+  local v
+  for v in 0.0 2.5 90.0; do
+    validate "$(edited orientation.min_singular_angle_deg "${v}")"
+    [ "${status}" -eq 0 ]
+  done
+}
+
+@test "schema rejects out-of-range, nonfinite and unknown min_singular_angle_deg values" {
+  local v
+  for v in -0.01 90.01 .nan .inf -.inf bogus '"2.5"' true; do
+    validate "$(edited orientation.min_singular_angle_deg "${v}")"
+    [ "${status}" -eq 1 ]
+    grep -qF min_singular_angle_deg <<<"${output}"
+  done
 }

@@ -5,13 +5,16 @@ use std::time::Duration;
 use node_core::{compute_pose_array, NormalFacing, OrientationMethod, PoseConfig};
 use node_ros::mapping::{geometry_items, pose_array};
 use node_ros::rclrs::*;
-use node_ros::step::{describe, step_outcome, step_report, StepOutcome, StepReport};
+use node_ros::step::{
+    describe, singular_markers, step_outcome, step_report, StepOutcome, StepReport,
+};
 use pipeline_scheduler_step::ros::{StepNode, StepRequest};
 use ros_env::vision_interfaces::msg::{ObjectGeometryArray, ObjectPoseArray};
 
 const NODE_NAME: &str = "object_pose";
 const METHOD_PARAM: &str = "orientation.method";
 const FACING_PARAM: &str = "orientation.normal_facing";
+const ANGLE_PARAM: &str = "orientation.min_singular_angle_deg";
 const MIN_POINTS_PARAM: &str = "min_points";
 
 fn main() -> ExitCode {
@@ -40,7 +43,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let facing = mandatory::<Arc<str>>(&node, FACING_PARAM)?;
     let min_points = mandatory::<i64>(&node, MIN_POINTS_PARAM)?;
 
+    let angle = mandatory::<f64>(&node, ANGLE_PARAM)?;
+    let min_singular_angle_deg = angle.get();
+    if !(0.0..=90.0).contains(&min_singular_angle_deg) {
+        return Err(
+            format!("parameter '{ANGLE_PARAM}': expected finite degrees in [0, 90]").into(),
+        );
+    }
+
     let config = PoseConfig {
+        min_singular_angle_deg,
         method: method
             .get()
             .parse::<OrientationMethod>()
@@ -96,6 +108,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             ),
             StepReport::Succeeded { .. } => {}
         }
+        let mut markers = String::new();
         if let Ok(out) = &result {
             if let Err(e) = publisher.publish(pose_array(&msg.header, &out.poses)) {
                 log_error!(
@@ -105,8 +118,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 req.failed(&format!("output 'pose': publish failed: {e}"));
                 return;
             }
+            markers = singular_markers(&out.poses, config.min_singular_angle_deg);
+            if !markers.is_empty() {
+                log::warn!(
+                    "input/geometry: request '{}': {markers}",
+                    msg.header.request_id
+                );
+            }
         }
-        match step_outcome(&report) {
+        match step_outcome(&report, markers) {
             StepOutcome::Done => req.done(),
             StepOutcome::DoneWith(detail) => req.done_with(&detail),
             StepOutcome::Failed(reason) => req.failed(&reason),
