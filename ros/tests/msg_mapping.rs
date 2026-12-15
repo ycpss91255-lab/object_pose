@@ -36,6 +36,7 @@ fn pose_item(prompt: &str, id: u32, p: [f64; 3], q: [f64; 4], n: [f64; 3]) -> Po
         prompt_name: prompt.to_string(),
         instance_id: id,
         pose: Pose {
+            near_singular_angle_deg: None,
             position: Vec3 {
                 x: p[0],
                 y: p[1],

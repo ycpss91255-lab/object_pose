@@ -36,6 +36,7 @@ pub struct Geometry {
 pub struct Pose {
     pub position: Vec3,
     pub orientation: Quaternion,
+    pub near_singular_angle_deg: Option<f64>,
     pub normal: Vec3,
 }
 
@@ -60,12 +61,11 @@ pub struct PoseConfig {
     pub min_singular_angle_deg: f64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PoseError {
     TooFewPoints { count: usize, min: usize },
     DegenerateNormal,
     NonFiniteCentroid,
-    NearSingular { angle_deg: f64 },
 }
 
 const UNIT_X: Vec3 = Vec3 {
@@ -126,9 +126,6 @@ pub fn compute_pose(g: &Geometry, cfg: &PoseConfig) -> Result<Pose, PoseError> {
     let n = orient(n, c, cfg.normal_facing);
 
     let angle_deg = singular_angle_deg(n, cfg.method);
-    if angle_deg < cfg.min_singular_angle_deg {
-        return Err(PoseError::NearSingular { angle_deg });
-    }
 
     let q = match cfg.method {
         OrientationMethod::ShortestArc => shortest_arc_from_z(n),
@@ -138,6 +135,7 @@ pub fn compute_pose(g: &Geometry, cfg: &PoseConfig) -> Result<Pose, PoseError> {
     Ok(Pose {
         position: c,
         orientation: canonical(q),
+        near_singular_angle_deg: (angle_deg < cfg.min_singular_angle_deg).then_some(angle_deg),
         normal: n,
     })
 }

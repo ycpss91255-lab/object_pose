@@ -77,13 +77,13 @@ fn angles(method: OrientationMethod, limit: f64) {
         ShortestArc => "shortest_arc",
     };
     let mut accurate = Vec::new();
-    let mut accepted = Vec::new();
+    let mut unmarked = Vec::new();
     for theta in [
         0, 1, 5, 10, 11, 12, 15, 30, 45, 60, 75, 78, 79, 80, 83, 84, 85, 89, 90,
     ] {
         let mut normal = 0_f64;
         let mut twist = 0_f64;
-        let mut allowed = true;
+        let mut clear = true;
         for sign in [-1., 1.] {
             let angle = sign * theta as f64;
             let [n, t, _] = errors(method, angle, 0.5);
@@ -94,30 +94,30 @@ fn angles(method: OrientationMethod, limit: f64) {
                 NormalReferenceX => 90. - angle.abs(),
                 ShortestArc => angle.abs(),
             };
-            match compute_pose(&geometry(s, 0., -c), &cfg) {
-                Ok(_) => assert!(distance >= limit && n <= 1. && t <= 5.),
-                Err(PoseError::NearSingular { angle_deg }) => {
+            let pose = compute_pose(&geometry(s, 0., -c), &cfg).unwrap();
+            match pose.near_singular_angle_deg {
+                None => assert!(distance >= limit && n <= 1. && t <= 5.),
+                Some(angle_deg) => {
                     assert!(distance < limit && (angle_deg - distance).abs() < 1e-12);
-                    allowed = false;
+                    clear = false;
                 }
-                other => panic!("{other:?}"),
             }
         }
         let pass = normal <= 1. && twist <= 5.;
         if pass {
             accurate.push(theta);
         }
-        if allowed {
-            accepted.push(theta);
+        if clear {
+            unmarked.push(theta);
         }
-        let result = if allowed { "OK" } else { "NearSingular" };
+        let result = if clear { "OK" } else { "NearSingular" };
         println!(
             "{name} θ=±{theta} normal={normal:.3} twist={twist:.3} {} {result}",
             verdict(pass)
         );
     }
     let range = |v: &[i32]| format!("{}～{}°", v[0], v.last().unwrap());
-    println!("SUMMARY | 傾角 θ（`{name}`） | 0～90°，朝 ±X，σ＝0.5° | 法向量 RMS ≤1°、繞法向量 RMS ≤5° | 誤差合格 {}，預設放行 {} | 與奇異方向夾角 <{limit}° 回報 `NearSingular` | `just scope` |", range(&accurate), range(&accepted));
+    println!("SUMMARY | 傾角 θ（`{name}`） | 0～90°，朝 ±X，σ＝0.5° | 法向量 RMS ≤1°、繞法向量 RMS ≤5° | 誤差合格 {}，預設未標記 {} | 與奇異方向夾角 <{limit}° 照樣輸出並標記 `NearSingular`，下游不得依賴繞法向量的旋轉 | `just scope` |", range(&accurate), range(&unmarked));
 
     let mut last = 0;
     for sigma in 0..=10 {
