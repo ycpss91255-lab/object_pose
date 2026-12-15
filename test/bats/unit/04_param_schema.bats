@@ -56,7 +56,7 @@ check() {
 @test "valid fields are not reported as violations" {
   check below_minimum.param.yaml
   [ "${status}" -eq 1 ]
-  ! grep -q 'max_detections' <<<"${output}"
+  ! grep -q 'max_detections' <<<"${output}" || false
   ! grep -q 'frame' <<<"${output}"
 }
 
