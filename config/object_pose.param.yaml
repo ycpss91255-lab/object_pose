@@ -21,6 +21,7 @@
     orientation:
       method: normal_reference_x
       normal_facing: toward_camera
+      min_singular_angle_deg: 12.0
     min_points: 3
     scheduler:
       step: object_pose

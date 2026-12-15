@@ -127,6 +127,13 @@
               ],
               "description": "How the orientation is derived from the plane normal."
             },
+            "min_singular_angle_deg": {
+              "type": "number",
+              "format": "finite",
+              "minimum": 0,
+              "maximum": 90,
+              "description": "Minimum angular distance in degrees from the method's singular directions after normal facing. Zero disables the check."
+            },
             "normal_facing": {
               "type": "string",
               "enum": [
@@ -139,7 +146,8 @@
           },
           "required": [
             "method",
-            "normal_facing"
+            "normal_facing",
+            "min_singular_angle_deg"
           ],
           "additionalProperties": false
         },

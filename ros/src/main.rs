@@ -12,6 +12,7 @@ use ros_env::vision_interfaces::msg::{ObjectGeometryArray, ObjectPoseArray};
 const NODE_NAME: &str = "object_pose";
 const METHOD_PARAM: &str = "orientation.method";
 const FACING_PARAM: &str = "orientation.normal_facing";
+const ANGLE_PARAM: &str = "orientation.min_singular_angle_deg";
 const MIN_POINTS_PARAM: &str = "min_points";
 
 fn main() -> ExitCode {
@@ -40,7 +41,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let facing = mandatory::<Arc<str>>(&node, FACING_PARAM)?;
     let min_points = mandatory::<i64>(&node, MIN_POINTS_PARAM)?;
 
+    let angle = mandatory::<f64>(&node, ANGLE_PARAM)?;
+    let min_singular_angle_deg = angle.get();
+    if !(0.0..=90.0).contains(&min_singular_angle_deg) {
+        return Err(
+            format!("parameter '{ANGLE_PARAM}': expected finite degrees in [0, 90]").into(),
+        );
+    }
+
     let config = PoseConfig {
+        min_singular_angle_deg,
         method: method
             .get()
             .parse::<OrientationMethod>()
