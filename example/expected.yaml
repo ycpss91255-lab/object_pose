@@ -1,0 +1,10 @@
+tolerance: 0.000001
+objects:
+  - prompt_name: cup
+    instance_id: 7
+    position: [0.1, 0.2, 1.0]
+    normal: [0.0, 0.0, -1.0]
+    orientation_xyzw: [1.0, 0.0, 0.0, 0.0]
+StepStatus:
+  status: DONE
+  detail: "skipped: prompt_name=box instance_id=8 (DegenerateNormal)"
