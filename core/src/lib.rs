@@ -221,7 +221,18 @@ fn unit_normal(n: Vec3) -> Option<Vec3> {
 }
 
 fn orient(n: Vec3, c: Vec3, facing: NormalFacing) -> Vec3 {
-    let d = dot(n, c);
+    let m = max_abs(&[c.x, c.y, c.z]);
+    if m == 0.0 {
+        return n;
+    }
+    let d = dot(
+        n,
+        Vec3 {
+            x: c.x / m,
+            y: c.y / m,
+            z: c.z / m,
+        },
+    );
     let flip = match facing {
         NormalFacing::TowardCamera => d > 0.0,
         NormalFacing::AwayFromCamera => d < 0.0,
