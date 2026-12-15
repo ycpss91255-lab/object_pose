@@ -242,7 +242,7 @@ setup() {
   run interfaces-build "${IFACE_DIR}/light.repos" "${IFACE_DIR}/light.packages" "${IFACE_DIR}/light_ws"
   echo "${output}"
   [ "${status}" -ne 0 ]
-  ! grep -q 'is not a tag' <<<"${output}"
+  ! grep -q 'is not a tag' <<<"${output}" || false
   grep -q 'light.packages lists no packages' <<<"${output}"
 }
 
